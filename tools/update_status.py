@@ -25,6 +25,30 @@ from typing import List
 REPO_ROOT = Path(__file__).resolve().parent.parent
 README = REPO_ROOT / "README.md"
 OPT_MD = REPO_ROOT / "优化方向.md"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+
+
+def prepend_changelog(entry_text: str) -> None:
+    """把 entry_text 插到 CHANGELOG.md 第一个 ## 之前（最新在最上）。"""
+    entry_text = entry_text.rstrip() + "\n\n"
+    if not CHANGELOG.exists():
+        header = (
+            "# 五子棋 AI 迭代日志\n\n"
+            "每次周迭代由 `tools/iterate.sh` 在合入主版本时自动追加一条记录。\n"
+            "最新版本在最上方。每条记录包含：胜率、各贡献者的修改量、未提交人员。\n\n"
+            "各版本的原始队员 cpp 归档在 `贡献记录/v<MMDD>/<姓名>.cpp`。\n\n"
+        )
+        CHANGELOG.write_text(header + entry_text, encoding="utf-8")
+        print("[update_status] ✓ CHANGELOG.md 已新建并写入首条记录")
+        return
+    text = CHANGELOG.read_text(encoding="utf-8")
+    m = re.search(r"^## ", text, flags=re.MULTILINE)
+    if m:
+        text = text[:m.start()] + entry_text + text[m.start():]
+    else:
+        text = text.rstrip() + "\n\n" + entry_text
+    CHANGELOG.write_text(text, encoding="utf-8")
+    print("[update_status] ✓ CHANGELOG.md 已追加最新条目")
 
 
 def update_readme_status(version: str, win_rate: float, contributors: List[str]) -> None:
@@ -98,15 +122,22 @@ def main():
     p.add_argument("--contributors", default="",
                    help="本轮合入贡献者（逗号分隔）")
     p.add_argument("--tick", default="",
-                   help="本轮完成的优化点（逗号分隔）")
+                   help="本轮完成的优化点（逗号分隔，可选）")
+    p.add_argument("--prepend-changelog", type=Path,
+                   help="把指定文件的内容插入 CHANGELOG.md 顶部")
     args = p.parse_args()
 
-    if not args.version and not args.tick:
-        sys.exit("至少要指定 --version 或 --tick 之一")
+    if not args.version and not args.tick and not args.prepend_changelog:
+        sys.exit("至少要指定 --version / --tick / --prepend-changelog 之一")
 
     if args.version:
         contributors = [c.strip() for c in args.contributors.split(",") if c.strip()]
         update_readme_status(args.version, args.win_rate, contributors)
+
+    if args.prepend_changelog:
+        if not args.prepend_changelog.is_file():
+            sys.exit(f"changelog 入口文件不存在: {args.prepend_changelog}")
+        prepend_changelog(args.prepend_changelog.read_text(encoding="utf-8"))
 
     if args.tick:
         items = [c.strip() for c in args.tick.split(",") if c.strip()]

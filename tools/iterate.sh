@@ -23,6 +23,26 @@ TODAY="$(date +%m%d)"
 CANDIDATE="experiments/candidate_${TODAY}.cpp"
 LOG_FILE="experiments/arena_${TODAY}.log"
 MERGE_LOG="experiments/merge_${TODAY}.log"
+ARCHIVE_DIR="贡献记录/v${TODAY}"
+
+# 姓名 → 区块 / 邮箱（用于 commit 的 Co-Authored-By）
+INTEGRATOR="刘承庚"
+ALL_NAMES="吴轲凡 王承琪 孙晨 刘承庚"
+get_region() {
+    case "$1" in
+        吴轲凡) echo "evaluator" ;;
+        王承琪) echo "candidates" ;;
+        孙晨)   echo "main_strategy" ;;
+        刘承庚) echo "search" ;;
+    esac
+}
+get_email() {
+    case "$1" in
+        吴轲凡) echo "wkf@coursework.local" ;;
+        王承琪) echo "wcq@coursework.local" ;;
+        孙晨)   echo "sc@coursework.local" ;;
+    esac
+}
 
 mkdir -p experiments
 
@@ -84,6 +104,11 @@ if [ "$WIN_INT" -ge "$WIN_THRESHOLD" ]; then
     echo "  ✅ 达标"
     read -r -p "  替换主版本 Gomoku.cpp 吗? (y/N) " ans
     if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
+        # —— 在 cp 之前先抓"上一版" Gomoku.cpp 用于 diff 统计 ——
+        PREV_GOMOKU="$(mktemp -t gomoku_prev)"
+        cp Gomoku.cpp "$PREV_GOMOKU"
+
+        # 替换主版本
         cp "$CANDIDATE" Gomoku.cpp
 
         # 解析本轮合入的贡献者（从 merge log 抓）
@@ -95,33 +120,95 @@ print(','.join(names))
 ")
         echo
         echo "  本轮合入贡献者: ${CONTRIBS:-无（沿用 base）}"
-        echo "  本轮完成的优化点（用 优化方向.md 中的精确名称，逗号分隔；回车跳过）"
-        read -r -p "  > " TICKS
 
-        # 自动更新 README + 优化方向.md
-        TICK_ARG=""
-        if [ -n "$TICKS" ]; then
-            TICK_ARG="--tick $TICKS"
-        fi
+        # —— 归档每个贡献者的原始 cpp 到 贡献记录/v<MMDD>/<姓名>.cpp ——
+        mkdir -p "$ARCHIVE_DIR"
+        for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+            [ -z "$name" ] && continue
+            latest=$(ls -t "队员提交/${name}"/*.cpp 2>/dev/null | head -1 || true)
+            if [ -n "$latest" ]; then
+                cp "$latest" "$ARCHIVE_DIR/${name}.cpp"
+            fi
+        done
+        echo "  ✓ 已归档原始提交至 $ARCHIVE_DIR/"
+
+        # —— 构建 CHANGELOG 条目 ——
+        CHANGELOG_ENTRY="$(mktemp -t gomoku_changelog)"
+        {
+            echo "## v${TODAY} ($(date +%Y-%m-%d))"
+            echo
+            echo "胜率 ${WIN_PCT}%（对上一版 ${GAMES} 局对战）"
+            echo
+            echo "本轮贡献："
+            for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+                [ -z "$name" ] && continue
+                region=$(get_region "$name")
+                archived="$ARCHIVE_DIR/${name}.cpp"
+                if [ -f "$archived" ]; then
+                    diff_out=$(diff -u "$PREV_GOMOKU" "$archived" 2>/dev/null || true)
+                    added=$(printf '%s' "$diff_out" | awk '/^\+[^+]/{c++} END{print c+0}')
+                    removed=$(printf '%s' "$diff_out" | awk '/^-[^-]/{c++} END{print c+0}')
+                    echo "- **${name}** (\`${region}\`): +${added} / -${removed} 行"
+                else
+                    echo "- **${name}** (\`${region}\`)"
+                fi
+            done
+            # 未提交者
+            for name in $ALL_NAMES; do
+                if ! echo ",$CONTRIBS," | grep -q ",$name,"; then
+                    region=$(get_region "$name")
+                    echo "- ${name} (\`${region}\`): 本轮未提交"
+                fi
+            done
+            echo
+        } > "$CHANGELOG_ENTRY"
+
+        # —— 构建 commit message（含 Co-Authored-By 行）——
+        COMMIT_MSG="$(mktemp -t gomoku_commit)"
+        {
+            echo "v${TODAY}: 整合本轮四人优化（对前版胜率 ${WIN_PCT}%）"
+            echo
+            echo "本轮合入区块："
+            for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+                [ -z "$name" ] && continue
+                region=$(get_region "$name")
+                echo "- ${name} (${region})"
+            done
+            echo
+            # Co-Authored-By：除整合者外的所有贡献者
+            for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+                [ -z "$name" ] && continue
+                [ "$name" = "$INTEGRATOR" ] && continue
+                email=$(get_email "$name")
+                echo "Co-Authored-By: ${name} <${email}>"
+            done
+            echo "Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
+        } > "$COMMIT_MSG"
+
+        # —— 调 update_status.py：更新 README + 追加 CHANGELOG ——
         python3 tools/update_status.py \
             --version "v${TODAY}" \
             --win-rate "$WIN_PCT" \
             --contributors "$CONTRIBS" \
-            $TICK_ARG
+            --prepend-changelog "$CHANGELOG_ENTRY"
 
-        # 一并提交所有改动（主文件 + 文档）
-        git add Gomoku.cpp README.md "优化方向.md"
-        git commit -m "v${TODAY}: 整合本轮四人优化（对前版胜率 ${WIN_PCT}%）"
+        # —— 一并提交：主文件 + 归档 + 文档 ——
+        git add Gomoku.cpp README.md CHANGELOG.md "$ARCHIVE_DIR"
+        git commit -F "$COMMIT_MSG"
         TAG="v${TODAY}"
         git tag -a "$TAG" -m "周迭代 ${TODAY}：胜率 ${WIN_PCT}%"
+
+        rm -f "$PREV_GOMOKU" "$CHANGELOG_ENTRY" "$COMMIT_MSG"
+
         echo
         echo "  ✓ 已合入主版本，打 tag: ${TAG}"
+        echo "  ✓ 已归档贡献者原始 cpp、追加 CHANGELOG、写入 Co-Authored-By"
         echo "  ✓ 别忘了 git push origin main --tags"
         echo
         echo "  下一步：上传到 Botzone"
         echo "    1. 打开 https://botzone.org.cn/"
         echo "    2. 进入你的 bot，'增加新版本'"
-        echo "    3. 上传 Gomoku.cpp（或这份 ${CANDIDATE}）"
+        echo "    3. 上传 Gomoku.cpp"
         echo "    4. 创建游戏桌验证一下，加入天梯排名"
     else
         echo "  → 候选保留在 ${CANDIDATE}，主版本未变"

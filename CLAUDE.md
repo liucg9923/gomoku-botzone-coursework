@@ -27,8 +27,20 @@
 2. 跑 `bash tools/iterate.sh`
 3. 把 5 步结果摘要汇报：merge / 区块结构 / 编译 / 单局烟雾 / 50 局对战胜率
 4. 在决策步等用户回 y/N
-5. 用户说 y → 候选自动替换 Gomoku.cpp（脚本内已 commit + 打 tag），帮用户跑 `git push origin main --tags`，并提醒上传 Botzone
+5. 用户说 y → 脚本会自动：替换主版本、归档 `贡献记录/v<MMDD>/<姓名>.cpp`、追加 CHANGELOG、生成带 Co-Authored-By 的 commit、打 tag。然后帮用户跑 `git push origin main --tags`，提醒上传 Botzone
 6. 用户说 N → 候选保留在 `experiments/candidate_<日期>.cpp`，主版本不变
+
+## 贡献归档（验收用）
+
+合入时三层证据自动产出：
+- `贡献记录/v<MMDD>/<姓名>.cpp` —— 每人当周原始 cpp
+- `CHANGELOG.md` —— 各版本的贡献明细 + diff 行数
+- commit message 末尾 `Co-Authored-By:` 行（队员暂用 `<拼音首字母>@coursework.local` 占位邮箱）
+
+`优化方向.md` 的 [x] 不会自动勾。如用户想补勾某条：
+```
+python3 tools/update_status.py --tick "评估权重,哈希表"
+```
 
 ## 关键约束
 
