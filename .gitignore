@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# 编译产物
+main
+*.o
+*.out
+*.exe
+a.out
+
+# 临时测试文件
+test.txt
+
+# 课程材料与方案 PDF（仓库内保留 .md 即可）
+*.pdf
+
+# 编辑器/IDE
+.vscode/
+.idea/
+*.swp
