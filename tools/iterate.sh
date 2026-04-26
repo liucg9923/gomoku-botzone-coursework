@@ -31,22 +31,50 @@ echo "================================================"
 echo
 
 # ---- Step 1: 合并 ----
-echo "[1/3] 合并队员提交"
+echo "[1/5] 合并队员提交"
 python3 tools/merge.py --base Gomoku.cpp --inbox 队员提交/ --out "$CANDIDATE"
 echo
 
-# ---- Step 2: 对战 ----
-echo "[2/3] candidate vs 当前主版本（${GAMES} 局, 限时 ${TIME_LIMIT}s）"
+# ---- Step 2: 预检 - 区块结构 ----
+echo "[2/5] 预检 1: 合并产物的区块结构"
+python3 tools/merge.py --validate "$CANDIDATE" || {
+    echo "❌ 候选缺少完整区块结构，请检查 merge 阶段告警"
+    exit 1
+}
+echo
+
+# ---- Step 3: 预检 - 编译 ----
+echo "[3/5] 预检 2: 候选编译"
+PRECHECK_BIN="$(mktemp -t gomoku_precheck)"
+trap "rm -f $PRECHECK_BIN" EXIT
+if ! g++ -std=c++14 -O2 -o "$PRECHECK_BIN" "$CANDIDATE" 2>&1; then
+    echo "❌ 候选编译失败（详见上方 g++ 报错）"
+    echo "   请逐个排查：哪份提交把语法搞坏了"
+    exit 1
+fi
+echo "✓ 编译通过"
+echo
+
+# ---- Step 4: 预检 - 单局烟雾测试 ----
+echo "[4/5] 预检 3: 候选自我对战 1 局烟雾测试"
+python3 tools/arena.py "$CANDIDATE" "$CANDIDATE" -n 1 -t "$TIME_LIMIT" 2>&1 | tail -8 || {
+    echo "❌ 候选无法完成一局对战，请用 -v 详细排查"
+    exit 1
+}
+echo
+
+# ---- Step 5: 对战 ----
+echo "[5/5] candidate vs 当前主版本（${GAMES} 局, 限时 ${TIME_LIMIT}s）"
 python3 tools/arena.py "$CANDIDATE" Gomoku.cpp -n "$GAMES" -t "$TIME_LIMIT" \
     | tee "$LOG_FILE"
 
-# 提取 candidate 胜率（百分比，整数部分）
-WINS_LINE=$(grep "candidate_${TODAY}" "$LOG_FILE" | head -1 || true)
+# 提取 candidate 胜率（百分比）；只匹配统计行（同时含名字和"胜"）
+WINS_LINE=$(grep "candidate_${TODAY}.*胜" "$LOG_FILE" | head -1 || true)
 WIN_PCT=$(echo "$WINS_LINE" | grep -oE '[0-9]+\.[0-9]' | head -1 || echo "0")
 WIN_INT=${WIN_PCT%.*}
 
 echo
-echo "[3/3] 决策"
+echo "[决策]"
 echo "------------------------------------------------"
 echo "  candidate 胜率: ${WIN_PCT}%   阈值: ${WIN_THRESHOLD}%"
 

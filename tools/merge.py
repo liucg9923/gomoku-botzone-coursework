@@ -138,16 +138,48 @@ def merge(base_path: Path, inbox: Path, out_path: Path,
     return applied, warnings
 
 
+def validate_file(path: Path) -> int:
+    """检查文件是否包含全部期望的区块。返回退出码（0=OK）。"""
+    if not path.is_file():
+        print(f"[validate] ❌ 文件不存在: {path}")
+        return 2
+    text = path.read_text(encoding="utf-8")
+    regions = find_regions(text)
+    expected = set(OWNER_TO_REGION.values())
+    found = set(regions.keys())
+    missing = expected - found
+    extra = found - expected
+    if missing:
+        print(f"[validate] ❌ 缺失区块: {', '.join(sorted(missing))}")
+    if extra:
+        print(f"[validate] ⚠ 出现意外区块: {', '.join(sorted(extra))}")
+    if not missing:
+        # 显式列出每块及其负责人，便于人工核对
+        for region in sorted(found):
+            owner = regions[region][2]
+            print(f"[validate] ✓ {region:15s} 负责人: {owner}")
+        print(f"[validate] ✓ 区块结构完整 ({len(expected)}/4)")
+        return 0
+    return 1
+
+
 def main():
     p = argparse.ArgumentParser(description="按区块合并队员提交")
     p.add_argument("--base", type=Path, default=REPO_ROOT / "Gomoku.cpp",
                    help="基础版本路径（默认 Gomoku.cpp）")
     p.add_argument("--inbox", type=Path, default=REPO_ROOT / "队员提交",
                    help="队员提交根目录（默认 队员提交/）")
-    p.add_argument("--out", type=Path, required=True,
+    p.add_argument("--out", type=Path,
                    help="合并后的输出文件路径")
+    p.add_argument("--validate", type=Path,
+                   help="（独立模式）检查指定文件是否包含完整 4 区块结构")
     args = p.parse_args()
 
+    if args.validate is not None:
+        sys.exit(validate_file(args.validate))
+
+    if args.out is None:
+        sys.exit("错误：合并模式必须指定 --out")
     if not args.base.is_file():
         sys.exit(f"base 文件不存在: {args.base}")
     if not args.inbox.is_dir():
