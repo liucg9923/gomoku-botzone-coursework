@@ -15,6 +15,7 @@
 |---|---|
 | `Gomoku.cpp` | 主版本，带四人区块标记的工作文件，提交 Botzone 用 |
 | `五子棋AI协作开发方案.md` | 协作方案详细文稿 |
+| `优化方向.md` | 可选优化点清单，认领区块的依据 |
 | `reference/Gomoku_original.cpp` | 原始基础代码备份 |
 | `reference/Gomoku_advanced.cpp` | 高级参考版本 |
 | `experiments/` | 实验区，存放暂未合入主版本但有潜力的思路 |
