@@ -22,6 +22,7 @@ TODAY="$(date +%m%d)"
 
 CANDIDATE="experiments/candidate_${TODAY}.cpp"
 LOG_FILE="experiments/arena_${TODAY}.log"
+MERGE_LOG="experiments/merge_${TODAY}.log"
 
 mkdir -p experiments
 
@@ -32,7 +33,8 @@ echo
 
 # ---- Step 1: 合并 ----
 echo "[1/5] 合并队员提交"
-python3 tools/merge.py --base Gomoku.cpp --inbox 队员提交/ --out "$CANDIDATE"
+python3 tools/merge.py --base Gomoku.cpp --inbox 队员提交/ --out "$CANDIDATE" \
+    | tee "$MERGE_LOG"
 echo
 
 # ---- Step 2: 预检 - 区块结构 ----
@@ -83,7 +85,32 @@ if [ "$WIN_INT" -ge "$WIN_THRESHOLD" ]; then
     read -r -p "  替换主版本 Gomoku.cpp 吗? (y/N) " ans
     if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
         cp "$CANDIDATE" Gomoku.cpp
-        git add Gomoku.cpp
+
+        # 解析本轮合入的贡献者（从 merge log 抓）
+        CONTRIBS=$(python3 -c "
+import re
+text = open('$MERGE_LOG', encoding='utf-8').read()
+names = re.findall(r'\[merge\] ✓ 合入 (\S+) 的', text)
+print(','.join(names))
+")
+        echo
+        echo "  本轮合入贡献者: ${CONTRIBS:-无（沿用 base）}"
+        echo "  本轮完成的优化点（用 优化方向.md 中的精确名称，逗号分隔；回车跳过）"
+        read -r -p "  > " TICKS
+
+        # 自动更新 README + 优化方向.md
+        TICK_ARG=""
+        if [ -n "$TICKS" ]; then
+            TICK_ARG="--tick $TICKS"
+        fi
+        python3 tools/update_status.py \
+            --version "v${TODAY}" \
+            --win-rate "$WIN_PCT" \
+            --contributors "$CONTRIBS" \
+            $TICK_ARG
+
+        # 一并提交所有改动（主文件 + 文档）
+        git add Gomoku.cpp README.md "优化方向.md"
         git commit -m "v${TODAY}: 整合本轮四人优化（对前版胜率 ${WIN_PCT}%）"
         TAG="v${TODAY}"
         git tag -a "$TAG" -m "周迭代 ${TODAY}：胜率 ${WIN_PCT}%"
