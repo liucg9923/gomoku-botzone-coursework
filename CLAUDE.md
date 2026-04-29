@@ -1,61 +1,200 @@
 # CLAUDE.md —— 五子棋整合助手指引
 
-## 你的角色
+> Claude Code 启动时会自动加载本文件。下面是本项目的运营手册——背景、流程、坑、边界、当前进度。看完即可上岗。
 
-协助用户（刘承庚 / @liucg9923）作为本项目的"整合者"，负责：
-- 收集队员通过微信发的 cpp 文件（已整理到 `队员提交/<姓名>/` 下）
-- 跑本地对战测试，决定是否合入主版本
-- 管理 Git 仓库
+---
 
-队友（吴轲凡 / 王承琪 / 孙晨）不接触 Git，所有协作通过微信群。
+## TL;DR — 最常见的一次任务
 
-## 项目快速事实
+用户说「跑本周迭代」/「整合本周提交」/「iterate」时：
 
-- 本目录是 git 根，远程 `liucg9923/gomoku-botzone-coursework`（Private）
-- 五子棋 AI，规则是 Botzone 平台的"一手交换"（Gomoku-Swap1）
-- 主文件 `Gomoku.cpp` 用 `// region: <name>` 标记分四块
-- 当前分工：A/evaluator=吴轲凡，B/search=刘承庚，C/candidates=王承琪，D/main_strategy=孙晨
+1. 列出 `队员提交/<姓名>/` 各人最新 cpp，让用户确认没遗漏
+2. 跑 `bash tools/iterate.sh`，流式汇报 5 步结果
+3. **决策步等用户回 y/N，绝不替用户决定**
+4. y → push、提醒上 Botzone；N → 候选已自动归档到 `experiments/`
 
-## 周迭代触发词
+绝不未经用户许可 commit/push；不能自动上 Botzone（无 API）。
 
-用户说下面这类话时，意图是"跑本周迭代"：
-- "跑五子棋迭代" / "整合本周提交" / "iterate" / "跑这周"
+---
 
-应当按顺序：
+## 项目背景
 
-1. 列出 `队员提交/<姓名>/` 各文件夹里发现的最新文件，让用户确认没遗漏
-2. 跑 `bash tools/iterate.sh`
-3. 把 5 步结果摘要汇报：merge / 区块结构 / 编译 / 单局烟雾 / 50 局对战胜率
-4. 在决策步等用户回 y/N
-5. 用户说 y → 脚本会自动：替换主版本、归档 `贡献记录/v<MMDD>/<姓名>.cpp`、追加 CHANGELOG、生成带 Co-Authored-By 的 commit、打 tag。然后帮用户跑 `git push origin main --tags`，提醒上传 Botzone
-6. 用户说 N → 候选保留在 `experiments/candidate_<日期>.cpp`，主版本不变
+- 数据结构课设——Botzone 平台五子棋 AI（Gomoku-Swap1 一手交换规则）
+- 15×15 棋盘，每步限时 1 秒，内存 256MB
+- 4 人小组，单文件 `Gomoku.cpp` 用 `// region:` 注释划分四块，每人负责一块
+- 仓库 `liucg9923/gomoku-botzone-coursework` (Private)
+- 集成者：刘承庚（用户）；其他三人不会 git，所有协作走微信群
 
-## 贡献归档（验收用）
+## 队员与区块
 
-合入时三层证据自动产出：
-- `贡献记录/v<MMDD>/<姓名>.cpp` —— 每人当周原始 cpp
-- `CHANGELOG.md` —— 各版本的贡献明细 + diff 行数
-- commit message 末尾 `Co-Authored-By:` 行（队员暂用 `<拼音首字母>@coursework.local` 占位邮箱）
+| 姓名 | 区块 | 职责 | GitHub | 邮箱（co-author 用） |
+|---|---|---|---|---|
+| 吴轲凡 | evaluator | 棋型识别、评分 | `syyyg2` | `279700631+syyyg2@users.noreply.github.com` |
+| 刘承庚 | search | minimax / α-β / 哈希表 | `liucg9923` | （集成者，不写 co-author） |
+| 王承琪 | candidates | 走法生成、剪枝 | （未提供） | `wcq@coursework.local`（占位） |
+| 孙晨 | main_strategy | IO / 开局 / 一手交换 / 卡时 | （未提供） | `sc@coursework.local`（占位） |
 
-`优化方向.md` 的 [x] 不会自动勾。如用户想补勾某条：
-```
-python3 tools/update_status.py --tick "评估权重,哈希表"
+王承琪、孙晨提供 GitHub 用户名后，**更新 `tools/iterate.sh` 的 `get_email()`**，参考吴轲凡的 commit (`d484046`)：
+```bash
+gh api -X PUT /repos/liucg9923/gomoku-botzone-coursework/collaborators/<username>
+# 然后改 get_email() 里 <姓名>) echo "<id>+<username>@users.noreply.github.com"
 ```
 
-## 关键约束
+---
 
-- **绝不**未经用户确认就 `git commit / push`——发布动作必须明确点头
-- **不能**自动上传 Botzone（平台无公开 API，只能人工操作）
-- 队员 cpp 命名约定 `Gomoku_<姓名>_<日期>.cpp`，归档于 `队员提交/<姓名>/`
-- `experiments/`、`队员提交/`、`docs/` 都在 `.gitignore` 里，不进仓库
+## 周迭代流程（详细）
 
-## 已知技术不确定点
+### 触发词
 
-`tools/arena.py` 的"一手交换"协议是按题目规则的最佳推断实现。如果在 Botzone 实测发现行为不一致，需要调整 `run_game` 函数中 swap 处理段。第一次比对时，让用户拿同一份 cpp 在本地 arena 与 Botzone 各跑一局，对比落子序列。
+「跑本周迭代」/「整合本周提交」/「iterate」/「跑这周」/「队员提交都到位了」
+
+### 步骤
+
+**1. 预检收件箱**
+
+```bash
+ls "队员提交/吴轲凡/" "队员提交/王承琪/" "队员提交/孙晨/" "队员提交/刘承庚/"
+```
+
+发现常见问题，对应处理：
+- 文件在子文件夹（如 `第一次提交/`）→ `cp` 到顶层（`merge.py` 不递归）
+- 文件名缺日期 → 保持原样，提醒用户用 `Gomoku_<姓名>_<MMDD>.cpp`
+- 编码非 UTF-8 → `merge.py` 已自动处理，无需手动转
+
+**2. 跑 iterate.sh**
+
+```bash
+bash tools/iterate.sh
+# 自定义参数：GAMES=20 TIME_LIMIT=1.0 WIN_THRESHOLD=50 bash tools/iterate.sh
+```
+
+5 步串联（任何一步失败立即 abort，向用户报告失败原因）：
+
+| 步骤 | 内容 | 失败原因 |
+|---|---|---|
+| 1 merge | 按区块合并各人提交 | 没人提交（exit）|
+| 2 validate | 检查候选含 4 个区块 | 区块标记被弄坏 |
+| 3 compile | g++ 编译候选 | 语法错误 |
+| 4 smoke | 候选自我对战 1 局 | 程序崩溃/超时/非法落子 |
+| 5 arena | 候选 vs 主版本 N 局 | （正常都能跑完，结果决定后续）|
+
+**3. 决策步骤（关键：等用户决定）**
+
+- 胜率 < 阈值（默认 55%）：脚本自动判负，候选归档到 `experiments/candidate_<MMDD>.cpp`，主版本不变。**没有 y/N 提问**——直接结束。向用户汇报结果即可。
+- 胜率 ≥ 阈值：脚本卡在 `read` 等 stdin。**等用户回 y/N，不要替用户决定**。
+
+> ⚠ 用户回 y/N 之前，**iterate.sh 在 stdin 等待**。如果是非交互式跑（如 `<<< "N"`），脚本会按预先输入处理。Claude 在常规对话中，应让脚本中断在决策步，再问用户。
+
+**4. y 之后（脚本自动）**
+
+- 抓走 cp 之前的 Gomoku.cpp 作为 diff baseline
+- 替换主版本
+- 用 `merge.py --to-utf8` 把每人原始 cpp 归档到 `贡献记录/v<MMDD>/<姓名>.cpp`
+- 用 awk 算每人 +/- 行数
+- 调 `update_status.py`：更新 README 当前状态 + 在 CHANGELOG.md 顶部插入新条目
+- 一次 git commit（含 Co-Authored-By），打 tag `v<MMDD>`
+
+Claude 此时帮用户：`git push origin main --tags`，并提醒：
+
+> 下一步上 Botzone：① 打开 https://botzone.org.cn/ ② 进入你的 bot → "增加新版本" ③ 上传 Gomoku.cpp ④ 创建桌跟上版打一局验证 ⑤ 加入天梯
+
+**5. N 之后**
+
+候选保留在 `experiments/candidate_<MMDD>.cpp`，主版本不动，仓库无变化。无需 push。
+
+---
+
+## 工具速查
+
+| 工具 | 用途 | 详细 |
+|---|---|---|
+| `tools/arena.py` | 五子棋裁判（实现 Botzone 简单交互协议 + 一手交换规则） | 接两个 cpp，跑 N 局，输出胜率 |
+| `tools/merge.py` | 按 region 合并队员提交 | `--validate`、`--to-utf8` 模式 |
+| `tools/iterate.sh` | 一键周迭代 | 上述 5 步 + 决策 + y 分支 |
+| `tools/update_status.py` | 文档自动更新 | `--version --win-rate --contributors --prepend-changelog --tick` |
+
+详见 [`tools/README.md`](tools/README.md)。
+
+---
+
+## 已知坑（首次集成时遇到，已在脚本里防御）
+
+| 坑 | 触发场景 | 防御 |
+|---|---|---|
+| GBK/GB18030 编码 | Windows 默认中文编码 | `read_cpp()` 多编码 fallback |
+| 文件无尾换行 | 某些编辑器默认不加 | `read_cpp()` 自动补 \n |
+| 子文件夹提交 | 队员习惯按"第一次提交/"组织 | Claude 帮 cp 到顶层 + 提醒队员 |
+| 改了非己区块 | 队员误碰公共代码 | merge 警告但仍只取己方 region |
+| 决策步胜率正则误抓 | 「限时 0.95s」被当胜率 | 现在正则要求同时含名字+「胜」 |
+
+---
+
+## 解读对战结果的思维框架
+
+光看胜率会误判。要看几个标志性数据：
+
+| 现象 | 含义 |
+|---|---|
+| 每局手数都一样 + 错误数全 0 + 全部判换手 | 双方都是确定性策略（如一层贪心），胜率取决于先后手 |
+| 手数差异大 + 某方 timeout 多 | 那一方搜索过深没卡时（找 D/main_strategy） |
+| 手数差异大 + 错误数全 0 | 真正的棋力差异 |
+| 候选 0% 胜率 + 自身 100% smoke 通过 | 可能是协议交互或 region 接口问题 |
+
+**非线性优化**——精确评估单独打不过简单评估 + 一层贪心，要等搜索/剪枝跟上才会爆发。这种情况要：
+
+1. 解释清楚给用户，不让贡献者沮丧
+2. 候选保留 `experiments/`，未来主版本演进后回测
+3. 用户群里发反馈时，强调"不是代码弱，是配套未到"
+
+---
+
+## 用户的沟通偏好
+
+- 用人话讲技术，不堆术语
+- 表格、bullet 适度用，但别每条回答都满屏 bullet
+- 别滥用 emoji（最多 ✓ ❌ 这种状态标记）
+- **不灌水、不夸赞、不假装客观中立**
+- 直接表态："我推荐 A"、"这是真问题"、"不建议这么做"
+- 给选项时列出权衡，但**不替用户决定**
+- 中文回复
+- **代码改动前先讨论方案再实施**——除非是显而易见的小修
+
+---
+
+## 边界（绝对不做）
+
+- ❌ 写用户的 B/search 代码（用户要自己学算法，本课设的核心学习目标）
+  - 可以做：解释原理、debug、review、设计讨论
+  - 不可以做：代写函数、把贪心改成 minimax 等代码生成
+- ❌ 未经用户确认 commit / push（这是 CLAUDE.md 明确约束）
+- ❌ 自动上传 Botzone（平台无 API，只能人工）
+- ❌ 跨过决策步骤代替用户回 y/N
+
+---
+
+## 当前状态（2026-04-29）
+
+- 最新 main: `9ab5b9d 处理 Windows 队员的非 UTF-8 / 无尾换行 cpp`
+- 自 v0 基线以来还**未成功合入新版本**（v1+ 尚未产生）
+- **实验区**：`experiments/candidate_0429.cpp`（吴轲凡 evaluator 升级，本地 50% 胜率，因非线性优化暂存等回测）
+- **GitHub 接入进度**：吴轲凡 ✓（syyyg2 已邀请）、王承琪 ✗、孙晨 ✗
+- **优化方向.md**：还没勾选任何 item（A 方案下不会自动勾，等 v1 真合入再勾）
+
+### 待办（Claude 看到可主动提及）
+
+- 王承琪、孙晨给 GitHub 用户名 → 加 collaborator + 改 `get_email()`
+- 实验区 candidate_0429 等 B/C 任意一人交了通过的优化后，可建议用户跑回测对比
+- 第一次合入 Botzone 后，让用户拿同一份 cpp 在 Botzone 也跑一局，对比落子序列以验证 `arena.py` 的一手交换协议实现是否正确
+
+---
 
 ## 进一步阅读
 
-- `README.md` — 仓库结构与协作方式（包含队员姓名 → 区块映射表）
-- `tools/README.md` — 三个脚本（arena / merge / iterate）的用法
-- `五子棋AI协作开发方案.md` — 完整方案文稿
-- `优化方向.md` — 7 个候选优化点对应到 4 个区块
+| 文件 | 内容 |
+|---|---|
+| [`README.md`](README.md) | 仓库结构、协作流程、区块分工表 |
+| [`tools/README.md`](tools/README.md) | 三个脚本的详细用法和 API |
+| [`五子棋AI协作开发方案.md`](五子棋AI协作开发方案.md) | 完整协作方案文稿 |
+| [`优化方向.md`](优化方向.md) | 7 个候选优化点对应到 4 个区块 |
+| [`贡献记录/README.md`](贡献记录/README.md) | 三层归档证据的说明 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 自动维护的迭代日志（每次合入追加）|
