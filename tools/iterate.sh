@@ -38,7 +38,7 @@ get_region() {
 }
 get_email() {
     case "$1" in
-        吴轲凡) echo "wkf@coursework.local" ;;
+        吴轲凡) echo "279700631+syyyg2@users.noreply.github.com" ;;  # GitHub: syyyg2
         王承琪) echo "wcq@coursework.local" ;;
         孙晨)   echo "sc@coursework.local" ;;
     esac
