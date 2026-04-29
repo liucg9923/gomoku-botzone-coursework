@@ -41,6 +41,25 @@ REGION_RE = re.compile(
 )
 
 
+def read_cpp(path: Path) -> str:
+    """统一读 cpp，自动适配 UTF-8 / GB18030 / GBK。
+    队员可能在 Windows 下编辑导致编码不是 UTF-8。
+    末尾保证有 \\n，避免 EOF 直接接区块结束标记导致正则不匹配。"""
+    raw = path.read_bytes()
+    text = None
+    for enc in ("utf-8", "utf-8-sig", "gb18030", "gbk", "big5"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        text = raw.decode("utf-8", errors="replace")
+    if not text.endswith("\n"):
+        text += "\n"
+    return text
+
+
 def find_regions(text: str) -> Dict[str, Tuple[int, int, str, str]]:
     """返回 {region_name: (start, end, owner, body)}。"""
     regions = {}
@@ -91,7 +110,7 @@ def merge(base_path: Path, inbox: Path, out_path: Path,
     """
     返回 (合入清单, 警告/缺席清单)
     """
-    base_text = base_path.read_text(encoding="utf-8")
+    base_text = read_cpp(base_path)
     base_regions = find_regions(base_text)
     if not base_regions:
         raise RuntimeError("base 文件中没找到任何 region 标记，结构有问题")
@@ -106,11 +125,13 @@ def merge(base_path: Path, inbox: Path, out_path: Path,
         if contrib is None:
             warnings.append(f"⚠ {owner} 本轮未提交，{region} 沿用 base")
             continue
+        contrib_text = read_cpp(contrib)
+        # 检测原编码并提示（便于 archive 阶段统一为 UTF-8）
+        raw = contrib.read_bytes()
         try:
-            contrib_text = contrib.read_text(encoding="utf-8")
+            raw.decode("utf-8")
         except UnicodeDecodeError:
-            # 尝试 GBK
-            contrib_text = contrib.read_bytes().decode("gbk", errors="replace")
+            warnings.append(f"⚠ {contrib.name}: 非 UTF-8 编码，已自动转码读取")
 
         contrib_regions = find_regions(contrib_text)
         if region not in contrib_regions:
@@ -143,7 +164,7 @@ def validate_file(path: Path) -> int:
     if not path.is_file():
         print(f"[validate] ❌ 文件不存在: {path}")
         return 2
-    text = path.read_text(encoding="utf-8")
+    text = read_cpp(path)
     regions = find_regions(text)
     expected = set(OWNER_TO_REGION.values())
     found = set(regions.keys())
@@ -173,10 +194,20 @@ def main():
                    help="合并后的输出文件路径")
     p.add_argument("--validate", type=Path,
                    help="（独立模式）检查指定文件是否包含完整 4 区块结构")
+    p.add_argument("--to-utf8", nargs=2, metavar=("IN", "OUT"),
+                   help="（独立模式）任意编码 cpp 读入并写出 UTF-8 副本")
     args = p.parse_args()
 
     if args.validate is not None:
         sys.exit(validate_file(args.validate))
+
+    if args.to_utf8:
+        src, dst = Path(args.to_utf8[0]), Path(args.to_utf8[1])
+        text = read_cpp(src)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(text, encoding="utf-8")
+        print(f"[merge] {src} → {dst} (UTF-8)")
+        sys.exit(0)
 
     if args.out is None:
         sys.exit("错误：合并模式必须指定 --out")

@@ -122,15 +122,16 @@ print(','.join(names))
         echo "  本轮合入贡献者: ${CONTRIBS:-无（沿用 base）}"
 
         # —— 归档每个贡献者的原始 cpp 到 贡献记录/v<MMDD>/<姓名>.cpp ——
+        # 用 merge.py --to-utf8 转码，避免 Windows 队员的 GBK 文件污染仓库
         mkdir -p "$ARCHIVE_DIR"
         for name in $(echo "$CONTRIBS" | tr ',' ' '); do
             [ -z "$name" ] && continue
             latest=$(ls -t "队员提交/${name}"/*.cpp 2>/dev/null | head -1 || true)
             if [ -n "$latest" ]; then
-                cp "$latest" "$ARCHIVE_DIR/${name}.cpp"
+                python3 tools/merge.py --to-utf8 "$latest" "$ARCHIVE_DIR/${name}.cpp" >/dev/null
             fi
         done
-        echo "  ✓ 已归档原始提交至 $ARCHIVE_DIR/"
+        echo "  ✓ 已归档原始提交至 $ARCHIVE_DIR/（统一 UTF-8）"
 
         # —— 构建 CHANGELOG 条目 ——
         CHANGELOG_ENTRY="$(mktemp -t gomoku_changelog)"
