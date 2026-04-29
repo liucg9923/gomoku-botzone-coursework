@@ -94,6 +94,14 @@ bash tools/iterate.sh
 - 调 `update_status.py`：更新 README 当前状态 + 在 CHANGELOG.md 顶部插入新条目
 - 一次 git commit（含 Co-Authored-By），打 tag `v<MMDD>`
 
+**4.5 提交记录归档（merge 步骤后立即执行，与 y/N 无关）**
+
+iterate.sh 在 merge 一过就把每位贡献者的 cpp 归档到 `提交记录/v<MMDD>/<姓名>.cpp` 并 commit（含 Co-Authored-By）。这样：
+
+- 即使候选不达标 / 用户回 N，**提交者也已在 GitHub 上有 footprint**
+- 这层与 `贡献记录/` 互补：提交记录 = 有努力；贡献记录 = 已合入
+- commit 是本地的，运行结束后 Claude 帮用户 push（无论 y/N 都需要 push 这层）
+
 Claude 此时帮用户：`git push origin main --tags`，并提醒：
 
 > 下一步上 Botzone：① 打开 https://botzone.org.cn/ ② 进入你的 bot → "增加新版本" ③ 上传 Gomoku.cpp ④ 创建桌跟上版打一局验证 ⑤ 加入天梯

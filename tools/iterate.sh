@@ -24,6 +24,7 @@ CANDIDATE="experiments/candidate_${TODAY}.cpp"
 LOG_FILE="experiments/arena_${TODAY}.log"
 MERGE_LOG="experiments/merge_${TODAY}.log"
 ARCHIVE_DIR="贡献记录/v${TODAY}"
+SUBMIT_DIR="提交记录/v${TODAY}"
 
 # 姓名 → 区块 / 邮箱（用于 commit 的 Co-Authored-By）
 INTEGRATOR="刘承庚"
@@ -56,6 +57,57 @@ echo "[1/5] 合并队员提交"
 python3 tools/merge.py --base Gomoku.cpp --inbox 队员提交/ --out "$CANDIDATE" \
     | tee "$MERGE_LOG"
 echo
+
+# 解析本轮收到的贡献者（merge log 中的"合入 X 的"行）
+CONTRIBS=$(python3 -c "
+import re
+text = open('$MERGE_LOG', encoding='utf-8').read()
+names = re.findall(r'\[merge\] ✓ 合入 (\S+) 的', text)
+print(','.join(names))
+")
+
+# ---- 收到提交即归档（与 y/N 决策无关）----
+# 凡是发到 队员提交/ 且通过 merge 的文件，都立即归档到 提交记录/v<MMDD>/
+# 用 Co-Authored-By 写 commit message，让队员在 GitHub 上可见自己的贡献。
+if [ -n "$CONTRIBS" ]; then
+    echo "[archive] 归档本轮提交到 ${SUBMIT_DIR}/（独立于 y/N 决策）"
+    mkdir -p "$SUBMIT_DIR"
+    for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+        [ -z "$name" ] && continue
+        latest=$(ls -t "队员提交/${name}"/*.cpp 2>/dev/null | head -1 || true)
+        if [ -n "$latest" ]; then
+            python3 tools/merge.py --to-utf8 "$latest" "$SUBMIT_DIR/${name}.cpp" >/dev/null
+        fi
+    done
+    git add "$SUBMIT_DIR"
+    if git diff --cached --quiet -- "$SUBMIT_DIR"; then
+        echo "[archive] ${SUBMIT_DIR}/ 与 HEAD 一致，无需新 commit"
+    else
+        SUBMIT_MSG="$(mktemp -t gomoku_submit)"
+        {
+            echo "v${TODAY} 收到提交: $(echo "$CONTRIBS" | tr ',' '、')"
+            echo
+            echo "本周收到的代码提交（归档进 提交记录/，独立于是否合入主版本）："
+            for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+                [ -z "$name" ] && continue
+                region=$(get_region "$name")
+                echo "- ${name} (${region})"
+            done
+            echo
+            for name in $(echo "$CONTRIBS" | tr ',' ' '); do
+                [ -z "$name" ] && continue
+                [ "$name" = "$INTEGRATOR" ] && continue
+                email=$(get_email "$name")
+                echo "Co-Authored-By: ${name} <${email}>"
+            done
+            echo "Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
+        } > "$SUBMIT_MSG"
+        git commit -F "$SUBMIT_MSG" >/dev/null
+        rm -f "$SUBMIT_MSG"
+        echo "[archive] ✓ 已 commit 提交记录（运行结束后记得 git push）"
+    fi
+    echo
+fi
 
 # ---- Step 2: 预检 - 区块结构 ----
 echo "[2/5] 预检 1: 合并产物的区块结构"
@@ -111,13 +163,7 @@ if [ "$WIN_INT" -ge "$WIN_THRESHOLD" ]; then
         # 替换主版本
         cp "$CANDIDATE" Gomoku.cpp
 
-        # 解析本轮合入的贡献者（从 merge log 抓）
-        CONTRIBS=$(python3 -c "
-import re
-text = open('$MERGE_LOG', encoding='utf-8').read()
-names = re.findall(r'\[merge\] ✓ 合入 (\S+) 的', text)
-print(','.join(names))
-")
+        # CONTRIBS 已在 merge 步骤后解析，这里直接用
         echo
         echo "  本轮合入贡献者: ${CONTRIBS:-无（沿用 base）}"
 
