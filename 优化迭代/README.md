@@ -119,5 +119,22 @@ forever0 + 时间预算从 0.70s 降到 0.60s。目的：消除上一版测试�
 
 **结论**：
 - 时间预算 0.60s 是合理的甜点——既消除超时风险，又保持战力
-- vs v0515 没输过一局——比之前的"打包失败"版本好得多
-- 适合作为下一版主版本（v0517）的候选基线
+- vs v0515 没输过一局——已被 2026-05-14 提拔为主版本 v0517
+
+### forever2.cpp
+
+forever1 + **Zobrist hashing + 置换表(TT)**（单独加，不加 Killer）。
+
+目的：定位之前 `v0516_TT_killer_ID` 失败的根因。三种可能结果：
+- forever2 比 forever1 强 → TT 实现正确，之前问题在 Killer
+- forever2 跟 forever1 平 → TT 在评估饱和时没收益（合理）
+- forever2 输给 forever1 → TT 本身有 bug，需要 debug
+
+技术细节：
+- 64-bit Zobrist hash, 每个 (位置, 颜色) 一个随机 unsigned long long
+- TT 大小 2^20 项 (~24MB), 用 mask 索引
+- 三种 flag: EXACT / LOWER / UPPER
+- 每次 decide 调用清空 TT（不跨决策保留, 避免错误状态）
+- 增量哈希: 落子/撤子时 XOR 切换
+
+实测结果（待补，测试运行中）
