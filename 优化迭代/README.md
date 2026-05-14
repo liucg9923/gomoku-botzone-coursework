@@ -528,3 +528,29 @@ Botzone 限时 1.0s, 留 0.22s 缓冲应足够。
 更深层: 评估饱和场景下"多 1 层搜索"也不会带来质变, 风险/收益比为负。
 
 **该路径放弃**, TIME_BUDGET 保持 0.60s。
+
+### forever12.cpp 〇 (中性, 实验验证)
+
+forever9 + **复活 Transposition Table (Zobrist + sidedHash + TT, 复用 forever3 的代码)**。
+
+#### 复活动机
+
+forever2/3 时 TT 失败的诊断是: evaluator 饱和场景下 TT 命中"过早 cutoff"。
+当时 move ordering 弱 (没 PV-first / Killer / History), TT entry 质量也差。
+现在 forever9 已经做对了 move ordering, 这是检验 TT 真实价值的好机会。
+
+#### 实测结果（每组 20 局）
+
+| 对战 | forever12 胜负平 | 评价 |
+|---|---|---|
+| vs forever9 | 10 : 10 : 0 | 同级, TT 无可观察增益 |
+| vs v0515 | **20 : 0 : 0** | 维持完美胜率, 不回退 |
+
+#### 结论
+
+- forever12 不像 forever10/11 那样回退, 说明在成熟 move ordering 之上 TT 至少**功能正确**, 没引入新 bug
+- 但跟 forever9 头对头无差异, 证明 forever3 的诊断: **评估饱和场景下 TT 是"功能正确但无用"**
+- TT 的核心价值在评估细腻、深搜值得复用的场景。本项目 evaluator 在 depth=4-6 已经看穿主要威胁, TT 缓存的"深层结果"价值不高
+
+**保留在 forever 系列**作为中性参考实现, **不替代 forever9**。
+若以后评估器升级 (吴轲凡的活三/活四识别更精细), 重新启用 TT 应有边际收益。
