@@ -173,4 +173,50 @@ ttStore(sidedHash(side), depth, bestScore, origAlpha, beta);
 
 参考: Chess Programming Wiki - Transposition Table side-to-move handling。
 
-实测结果（测试运行中，三组：vs forever2 / vs forever1 / vs v0515）
+**实测结果（每组 20 局）**：
+
+| 对战 | forever3 胜负平 | 结论 |
+|---|---|---|
+| vs forever2 | 10 : 10 : 0 平 | side fix 没让 forever3 超过 forever2 |
+| vs forever1 | 10 : 10 : 0 平 | 跟无 TT 版战平 |
+| vs v0515 | **10 : 10 : 0**（forever1 是 10:0:10）| 没解决 forever2 的退步问题 |
+
+**结论**：side fix 没起作用。深层原因：**在当前 evaluator 精度下，TT 本身就是负收益**——TT 命中让搜索"假性提前结束"，错过了 evaluator 在更深处可能发现的更优走法。无 TT 的 forever1 反而最稳。
+
+### forever4.cpp
+
+forever1 + **修 detectThreatLevel 调用顺序 bug**。
+
+#### 发现的 bug
+
+forever1/2/3 的"终局快速返回"代码都长这样:
+
+```cpp
+board[x][y] = side;
+if (detectThreatLevel(x, y, side) == 7) { 必胜返回 }
+```
+
+但 detectThreatLevel 第一行 `if (!isEmpty(x, y)) return -1;`——由于 (x,y) 已被设为 side，isEmpty 返回 false，detectThreatLevel **永远返回 -1**！
+
+→ "终局快速返回"代码块**从未触发**，程序仍正确（evaluator 叶节点能识别必胜），但浪费时间深搜。
+
+#### 修法
+
+把 detectThreatLevel 移到 board 落子**之前**调用：
+
+```cpp
+if (detectThreatLevel(x, y, side) == 7) {
+    return WIN_SCORE - (16 - depth);   // 直接必胜返回, 无需 board 修改
+}
+board[x][y] = side;
+int score = -negamax(...);
+board[x][y] = 0;
+```
+
+detectThreatLevel 设计上就是"假设 color 在 (x,y) 落子会形成什么棋型"，调用时 (x,y) 必须还是空位。
+
+#### 预期效果
+
+- search 时间分配优化（不浪费在已必胜局面上）
+- 时间预算 0.60s 不变，但能搜得更"深入"非必胜局面
+- 实测结果：测试运行中（vs forever1 / vs v0515 / vs v0 baseline）
