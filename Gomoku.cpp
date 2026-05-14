@@ -299,41 +299,38 @@ int genCandidates(int outX[], int outY[]) {
 #define INF 0x3f3f3f3f
 #define WIN_SCORE 1000000
 
-// v0515: 切换到 negamax + α-β 剪枝
-// - 叶节点直接调用 evaluator 区块的 evaluateBoardForSide(side)，
-//   接通吴轲凡的精细评估（含 8 类棋型 + 跳棋型 + 复合威胁）
-// - 候选已由 candidates 区块按 scorePosition 降序排好，α-β 命中率高
-// - 落子前先用 detectThreatLevel 检测：本步即胜（PAT_FIVE=7）则提前返回最大值
-//   终局检测让搜索遇到必胜直接 cutoff，不再展开
-//
-// negamax 写法：每层都返回"对当前 side 而言的最大值"，递归时取负
-//   value = -negamax(depth-1, -beta, -alpha, -side)
-// 这等价于 minimax 但 max/min 分支统一，代码更短不易出 bug
+// v0516: 在 v0515 (negamax + α-β) 基础上仅加入【迭代加深 + 时间预算】
+// 单项隔离测试：先不加 Killer / TT / Zobrist（上一轮 v0516 失败教训）
+// 思路：从 depth=2 开始搜，搜完每层就更新 best；接近 0.70s 立即 break，
+//      保留"上一层完整结果"作为兜底。时间总是用满，搜得越深越好。
+// 参考: Korf (1985) Iterative Deepening; Knuth-Moore (1975) α-β
+const double TIME_BUDGET = 0.60;   // 留 0.30s 给 IO/编译启动/Botzone 调度抖动
+clock_t g_searchStart;
+inline bool timeUp() {
+    return (double)(clock() - g_searchStart) / CLOCKS_PER_SEC > TIME_BUDGET;
+}
+
 int negamax(int depth, int alpha, int beta, int side)
 {
-    if (depth == 0) {
-        // 叶节点：调吴轲凡的局面评估，按 side 视角返回
-        return evaluateBoardForSide(side);
-    }
+    // 时间到了立即返回当前评估（不再展开新节点）
+    if (timeUp()) return evaluateBoardForSide(side);
+    if (depth == 0) return evaluateBoardForSide(side);
 
     int candX[SIZE * SIZE], candY[SIZE * SIZE];
     int n = genCandidates(candX, candY);
-
-    if (n == 0) {
-        // 候选为空（极少见，棋盘满）
-        return evaluateBoardForSide(side);
-    }
+    if (n == 0) return evaluateBoardForSide(side);
 
     int bestScore = -INF;
     for (int i = 0; i < n; i++) {
+        if (timeUp()) break;   // 内层也检查，更敏感
+
         int x = candX[i], y = candY[i];
         board[x][y] = side;
 
-        // 终局快速返回：当前落子即五连，立即 cutoff（不浪费时间深搜）
+        // 终局快速返回：当前落子即五连
         if (detectThreatLevel(x, y, side) == 7) {
             board[x][y] = 0;
-            // 离根越近的胜利越好（鼓励 AI 快赢慢输）
-            return WIN_SCORE - (10 - depth);
+            return WIN_SCORE - (16 - depth);
         }
 
         int score = -negamax(depth - 1, -beta, -alpha, -side);
@@ -341,44 +338,65 @@ int negamax(int depth, int alpha, int beta, int side)
 
         if (score > bestScore) bestScore = score;
         if (bestScore > alpha) alpha = bestScore;
-        if (alpha >= beta) break;   // α-β 剪枝：这支怎么走都比已知方案差
+        if (alpha >= beta) break;
     }
     return bestScore;
 }
 
 void decide(int& new_x, int& new_y)
 {
+    g_searchStart = clock();
+
     int candX[SIZE * SIZE], candY[SIZE * SIZE];
     int n = genCandidates(candX, candY);
-
     if (n == 0) { new_x = 7; new_y = 7; return; }
 
+    // 兜底：第一个候选作为默认值，避免万一时间用尽都没确定 best
     int best_x = candX[0], best_y = candY[0];
-    int bestScore = -INF;
-    int alpha = -INF, beta = INF;
-    const int maxDepth = 4;   // α-β + 王承琪剪枝后能搜得动 depth=4
 
-    for (int i = 0; i < n; i++) {
-        int x = candX[i], y = candY[i];
-        board[x][y] = 1;
+    // 迭代加深：从 depth=2 起搜，每完整搜完一层就更新 best
+    // 上限 14 层（实战不可能搜这么深，做兜底）
+    const int MAX_DEPTH = 14;
+    for (int depth = 2; depth <= MAX_DEPTH; depth++) {
+        if (timeUp()) break;
 
-        // 终局立赢：直接选这一手
-        if (detectThreatLevel(x, y, 1) == 7) {
+        int currentBest = -INF;
+        int currentBestX = best_x, currentBestY = best_y;
+        int alpha = -INF, beta = INF;
+        bool completedThisDepth = true;
+
+        for (int i = 0; i < n; i++) {
+            if (timeUp()) { completedThisDepth = false; break; }
+
+            int x = candX[i], y = candY[i];
+            board[x][y] = 1;
+
+            int score;
+            if (detectThreatLevel(x, y, 1) == 7) {
+                // 顶层就找到必胜，立即采用并退出整个搜索
+                board[x][y] = 0;
+                new_x = x; new_y = y;
+                return;
+            }
+            score = -negamax(depth - 1, -beta, -alpha, -1);
             board[x][y] = 0;
-            new_x = x; new_y = y;
-            return;
+
+            if (score > currentBest) {
+                currentBest = score;
+                currentBestX = x;
+                currentBestY = y;
+                if (currentBest > alpha) alpha = currentBest;
+            }
         }
 
-        // 顶层是"我方"视角，递归对方层取负
-        int score = -negamax(maxDepth - 1, -beta, -alpha, -1);
-        board[x][y] = 0;
-
-        if (score > bestScore) {
-            bestScore = score;
-            best_x = x;
-            best_y = y;
-            if (bestScore > alpha) alpha = bestScore;
+        // 这一层完整搜完才更新 best（被时间打断的"半层"结果不可信）
+        if (completedThisDepth && !timeUp()) {
+            best_x = currentBestX;
+            best_y = currentBestY;
         }
+
+        // 找到必胜变化，无需继续深搜
+        if (currentBest >= WIN_SCORE - 1000) break;
     }
 
     new_x = best_x;
