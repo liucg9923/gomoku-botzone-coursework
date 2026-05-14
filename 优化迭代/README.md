@@ -25,9 +25,17 @@
 
 ## 文件命名约定
 
-`v<MMDD>_<关键技术>.cpp`，例如：
-- `v0516_TT_killer_ID.cpp` —— 5/16 版本，加了 TT + Killer Move + 迭代加深
-- `v0518_VCF.cpp` —— 5/18 版本，加了 VCF 必胜搜索
+两种命名方式并存：
+
+**1. 早期单点实验**：`v<MMDD>_<关键技术>.cpp`
+- 例：`v0516_TT_killer_ID.cpp`、`v0516_only_ID.cpp`
+- 用途：验证单一技术或对比测试
+
+**2. forever 系列**（推荐主线）：`forever<N>.cpp`
+- 起点 `forever0` = `v0516_only_ID`（仅迭代加深，验证有效的最小可用版本）
+- 之后 `forever1`、`forever2`、`forever3`... 在前一版基础上单调追加优化
+- 用途：作为主线持续迭代，每一版相对前一版应明显更强或更稳
+- 优势：可以 git diff `forever_N-1` `forever_N` 看清增量是什么
 
 ## 测试方法
 
@@ -84,6 +92,22 @@ python3 tools/arena.py 优化迭代/v0516_TT_killer_ID.cpp Gomoku.cpp -n 20
 **警告**：两边都有超时——v0515 的 depth=4 固定搜索在复杂局面会超 0.95s（这次对手是 v0516 而不是 v0/v0514，对手更强导致局面更复杂）。如果上 Botzone 部署 v0516_only_ID，建议把 TIME_BUDGET 从 0.70 进一步调到 0.60s，留更大余量。
 
 **后续方向**：
-- 调时间预算到 0.60s 验证不再超时
-- 如果稳定，可考虑把这套迭代加深作为下一版主版本（v0517？）
+- 调时间预算到 0.60s 验证不再超时（→ forever1）
+- 如果稳定，可考虑把这套迭代加深作为下一版主版本
 - 然后单独重做 TT（只加 TT 看效果，跟 v0516_TT_killer_ID 对比定位 bug）
+
+---
+
+## forever 系列
+
+主线迭代版本，按 forever0/1/2... 顺序追加优化。
+
+### forever0.cpp
+
+== `v0516_only_ID.cpp` 的拷贝，作为系列起点。仅含 negamax + α-β + 迭代加深 + 时间预算 0.70s。
+
+### forever1.cpp
+
+forever0 + 时间预算从 0.70s 降到 0.60s。目的：消除上一版测试中观察到的超时（v0516_only_ID 20 局超时 2 次）。
+
+实测：（结果待补）
