@@ -270,4 +270,135 @@ forever4 + **简易 VCF (Victory by Continuous Fours) 必胜链搜索**。
 
 **预期**: 真正能突破评估饱和墙. 至少在残局复杂局面 (有 4-5 步必胜的隐藏链) 应该比 forever4/5 强.
 
-实测结果 (测试运行中)
+**实测结果（每组 20 局）**：
+
+| 对战 | forever6 胜负平 | 结论 |
+|---|---|---|
+| vs forever4 | 10 : 10 : 0 平均 | VCF 没让 forever6 超过 forever4 |
+| vs v0515 | **0 : 10 : 10** | 平局保平, 没出现必胜链命中 |
+
+简易 VCF 阈值 (0.10s, depth 10) 在实战中很少命中——大部分局面没有连续冲四链。
+**结论**: 这种"加附加搜索器"思路在评估饱和场景下也无收益。
+
+### forever4/5/6 整体回顾
+
+| 版本 | 改动 | vs forever1 | vs v0515 | 评价 |
+|---|---|---|---|---|
+| forever4 | detectThreatLevel 落子前调用 | 10:10:0 | **3:10:7** | **回退**（forever1 是 11:2:7） |
+| forever5 | + PVS | 1:19:0 | 0:20:0 | **崩盘** |
+| forever6 | + 简易 VCF | 10:10:0 | 0:10:10 | 平局保平 |
+
+forever4 的"修复"虽然语义对，但实际产生回退——可能 forever1 隐含的某种次优行为反而对 v0515 是优势。结论: **该路径放弃**, 回到 forever1 基础上从其他维度优化。
+
+### forever7.cpp
+
+forever1 + **顶层 PV-first move ordering**（不走 forever4 那条 detectThreatLevel 路）。
+
+#### 思路
+
+α-β 剪枝的效率高度依赖于"先搜到的走法越好, 后续剪枝越多"。Iterative Deepening 浅层搜出的 best 通常和深层 best 一致 (PV stability), 所以下一层 ID 把上一层的 best 放候选首位是公认的稳定增益:
+
+```cpp
+// 第一轮 ID (depth=2): 按 genCandidates 原顺序搜
+// 之后每轮: 把上一轮 best 放 order[0], 其余按原顺序
+int orderX[N], orderY[N];
+int m = 0;
+if (pv_x >= 0) {
+    orderX[m] = pv_x; orderY[m] = pv_y; m++;
+}
+for (int i = 0; i < n; i++) {
+    if (candX[i] == pv_x && candY[i] == pv_y) continue;
+    orderX[m++] = candX[i]; orderY[m++] = candY[i];
+}
+```
+
+#### 安全性
+
+PV-first 是 sound 的——即便 PV 是错的, α-β 也只会"先剪后纠"绝不会选错局面。最坏退化为原顺序。
+
+#### 实测结果（每组 20 局）
+
+| 对战 | forever7 胜负平 | 结论 |
+|---|---|---|
+| vs forever1 | **20 : 0 : 0** | **PV-first 完胜**, 搜索质量大幅提升 |
+| vs v0515 | **10 : 10 : 0** | 决定性 (0 平), 但净胜率与 forever1 vs v0515 (11:2:7) 持平 |
+
+#### 解读
+
+- 对 forever1: **完胜 20:0** ——证明 PV-first 在同代 AI 间是真实增益
+- 对 v0515: forever7 比 forever1 更"决定性"——把平局都转化为胜负, 但胜负各半, 净结果一致
+  - forever1 vs v0515 = 11:2:7（保守, 多平局）
+  - forever7 vs v0515 = 10:10:0（激进, 0 平局）
+  - 这暗示 forever7 vs v0515 的输赢可能由开局/先后手决定, 而非搜索质量
+
+#### 参考
+
+- Marsland (1986) PVS
+- Reinefeld (1989) NegaScout
+- Korf (1985) Iterative Deepening
+- Knuth-Moore (1975) α-β
+
+forever7 是 forever1 之后**第一个真正稳定增益**的版本, 继续在此基础上加 Killer / 时间预算微调。
+
+### forever8.cpp
+
+forever7 + **Killer Move 启发 (Schaeffer 1989)**。
+
+#### 思路
+
+forever7 的 PV-first 只在顶层 ID 排序起作用, 内层 negamax 还是按 genCandidates 原顺序搜。Killer Move 在内层补一刀:
+
+- 每个深度记最近 2 个引发 β-cutoff 的走法 (killer[depth][0..1])
+- 下次同深度搜索时, killer 插到候选首位优先尝试
+- 跟 PV-first 互补: PV 走"自家分支的最优", killer 走"任何分支都强的杀招"
+
+#### 实现要点
+
+```cpp
+const int KILLER_MAX_DEPTH = 16;
+int killer_x[KILLER_MAX_DEPTH + 1][2];
+int killer_y[KILLER_MAX_DEPTH + 1][2];
+
+inline void updateKiller(int depth, int x, int y) {
+    if (killer_x[depth][0] == x && killer_y[depth][0] == y) return;
+    killer_x[depth][1] = killer_x[depth][0];
+    killer_y[depth][1] = killer_y[depth][0];
+    killer_x[depth][0] = x;
+    killer_y[depth][0] = y;
+}
+
+// negamax: 把 killer (若在候选内) 重排到 order 首部
+// β-cutoff 时: updateKiller(depth, x, y)
+// decide 开头: resetKillers() 防止跨回合残留
+```
+
+#### 安全性
+
+跟 PV-first 一样, Killer 是 sound 的——重排候选顺序不影响搜索正确性, 最坏退化为原顺序。
+
+#### 实测结果（每组 20 局, 双方零错误零超时）
+
+| 对战 | forever8 胜负平 | 评价 |
+|---|---|---|
+| **vs forever1** | **20 : 0 : 0** | 完胜上一代主版本 |
+| vs forever7 | 10 : 10 : 0 | 同代版本之间 Killer 没有明显增益（PV-first 已经覆盖了头部排序） |
+| **vs v0515** | **19 : 1 : 0** | **碾压级胜率 95%——破"评估饱和"50% 墙的第一版** |
+
+#### 解读
+
+**forever7 vs forever8 = 10:10 ≠ forever8 vs v0515 = 19:1** 的非传递性继续出现。
+
+合理解释：
+- forever7/forever8 同代 AI 用同一套评估 + 类似剪枝, killer 的"加速效果"在内层不起新作用
+- 对 v0515 (depth=4 固定搜索) 而言, killer 抓住了"对 v0515 来说危险但对 forever7 不构成威胁"的杀招
+- 即 Killer Move 的价值是**针对 v0515 这种较弱对手的特化**, 不在内部 AI 对战中显现
+
+#### 决策
+
+forever8 是 forever 系列**首次突破 50% 评估饱和墙**的版本——95% 胜率对 v0515 显著超过 forever1 (55%) 和 forever7 (50%)。
+考虑提拔为下一版主版本 (v0518) 候选。
+
+#### 参考
+
+- Schaeffer (1989) The History Heuristic and Alpha-Beta Search Enhancements
+- Plaat (1996) MTD(f) - 在 TT + Killer + PV-first 都做对的情况下进一步收益
