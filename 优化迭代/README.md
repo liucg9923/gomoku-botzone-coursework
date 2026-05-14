@@ -137,4 +137,40 @@ forever1 + **Zobrist hashing + 置换表(TT)**（单独加，不加 Killer）。
 - 每次 decide 调用清空 TT（不跨决策保留, 避免错误状态）
 - 增量哈希: 落子/撤子时 XOR 切换
 
-实测结果（待补，测试运行中）
+**实测结果（每组 20 局）**：
+
+| 对战 | forever2 胜负平 | 结论 |
+|---|---|---|
+| vs forever1 | 10 : 10 : 0 平均 | 看似无差 |
+| vs v0515 | **10 : 10 : 0**（forever1 是 10:0:10 零负）| **退步！多了 10 局负** |
+
+**诊断**: forever2 vs v0515 多出 10 局负而胜数不变——说明 forever2 在某些局面**选了不同走法导致输**。这是典型的"TT 数据被错误使用"特征。
+
+根因: **TT 不区分 side**。Zobrist hash 只编码"棋子位置 + 颜色"，没编码"轮到谁下"。但 negamax 的分数是基于当前 side 视角的：
+
+- side=1 搜到分 +50（对我方好）→ 存 TT
+- side=-1 进入同一棋盘 → 应该看到"对对方好坏"的视角分（取负 = -50）
+- 但 ttProbe 直接返回 +50 → 分数方向错乱 → AI 选错走法
+
+修复在 forever3。
+
+### forever3.cpp
+
+forever2 + 修复 TT side-to-move bug。
+
+修法: 加 `zobrist_side` 随机常量，hash 在 probe/store 前根据 side toggle。让 side=1 和 side=-1 用不同的 TT entry，互不污染：
+
+```cpp
+unsigned long long zobrist_side;
+inline unsigned long long sidedHash(int side) {
+    return side == 1 ? g_hash : (g_hash ^ zobrist_side);
+}
+
+// negamax 中:
+if (ttProbe(sidedHash(side), depth, alpha, beta, ttScore)) return ttScore;
+ttStore(sidedHash(side), depth, bestScore, origAlpha, beta);
+```
+
+参考: Chess Programming Wiki - Transposition Table side-to-move handling。
+
+实测结果（测试运行中，三组：vs forever2 / vs forever1 / vs v0515）
