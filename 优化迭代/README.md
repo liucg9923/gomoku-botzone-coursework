@@ -473,3 +473,33 @@ inline void updateHistory(int depth, int x, int y) {
 - 经典的"PV-first + Killer + History"三件套在 evaluator 饱和场景下仍能撬动改进
 - forever4/5/6 的 detectThreatLevel/PVS/VCF 路线被证伪
 - forever7/8/9 沿"move ordering"主线单调提升, 是真正可工程化的路径
+
+### forever10.cpp ❌ (失败实验)
+
+forever9 + **Aspiration Windows**。
+
+#### 思路
+
+每轮 ID 用上一轮 best score 作为窗口中心 (delta=100):
+- alpha = prevScore - 100, beta = prevScore + 100
+- 窄窗口让 α-β 更激进 cutoff, 省时间
+- fail-low/fail-high 时单次全宽重搜
+
+#### 实测结果（每组 20 局）
+
+| 对战 | forever10 胜负平 | 结论 |
+|---|---|---|
+| vs forever9 | 10 : 10 : 0 | 同级 (头对头表面无差) |
+| **vs v0515** | **10 : 10 : 0** | **从 forever9 的 20:0 暴跌到 50%** |
+
+#### 失败诊断
+
+Aspiration window 的逻辑前提是"上一轮 ID 分数和下一轮接近"。在 evaluator 饱和场景下:
+- 评估单元跨度大: PAT_FIVE=100000, PAT_LIVE_FOUR=90000, 单步变化经常 >1000
+- delta=100 太窄, fail 率高
+- 每次 fail 都要全宽重搜, 浪费 50%+ 时间预算
+- 同样 0.60s 下 forever10 搜得比 forever9 浅 1-2 层
+
+**结论**: Aspiration windows 是"精细评估 + 稳定搜索"场景的优化, 不适合 evaluator 饱和、单步评分波动大的场合。
+
+**该路径放弃**, 不进 forever 主线。
