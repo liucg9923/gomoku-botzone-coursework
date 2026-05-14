@@ -297,97 +297,53 @@ int genCandidates(int outX[], int outY[]) {
 // 默认实现：一层贪心，选评分最高的候选位置。
 // ============================================================
 #define INF 0x3f3f3f3f
+#define WIN_SCORE 1000000
 
-// ----------------------------------------------------------------
-// 【临时占位 · 测试用】局面评估函数
-// 真实版本应由 evaluator 区块（吴轲凡）提供，例如:
-//     int evaluateBoardForSide(int side);   // side: 1 我方 / -1 对方
+// v0515: 切换到 negamax + α-β 剪枝
+// - 叶节点直接调用 evaluator 区块的 evaluateBoardForSide(side)，
+//   接通吴轲凡的精细评估（含 8 类棋型 + 跳棋型 + 复合威胁）
+// - 候选已由 candidates 区块按 scorePosition 降序排好，α-β 命中率高
+// - 落子前先用 detectThreatLevel 检测：本步即胜（PAT_FIVE=7）则提前返回最大值
+//   终局检测让搜索遇到必胜直接 cutoff，不再展开
 //
-// 当前 scorePosition() 只评估"空位价值"，不能直接当局面评估用。
-// 这里写一个简易版本：扫描已落子，按"同色连子长度"算威胁分。
-// 返回值：正数对我方有利，负数对对方有利。
-// 待 search 算法跑通后，跟吴轲凡协商把这个函数搬到 evaluator 区块。
-// ----------------------------------------------------------------
-int evaluateBoard() {
-    static const int dx[4] = {0, 1, 1, 1};
-    static const int dy[4] = {1, 0, 1, -1};
-    static const int weight[6] = {0, 1, 10, 100, 1000, 100000};
-
-    int myScore = 0, oppScore = 0;
-
-    for (int i = 0; i < SIZE; i++) {
-        for (int j = 0; j < SIZE; j++) {
-            if (board[i][j] == 0) continue;
-            int color = board[i][j];
-
-            // 只在每条同色线段的"起点"算（前一格不同色），避免重复计数
-            for (int d = 0; d < 4; d++) {
-                int px = i - dx[d], py = j - dy[d];
-                bool isStart = !(px >= 0 && px < SIZE && py >= 0 && py < SIZE
-                                 && board[px][py] == color);
-                if (!isStart) continue;
-
-                // 数这条线上有多少连续同色
-                int len = 1;
-                int nx = i + dx[d], ny = j + dy[d];
-                while (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE
-                       && board[nx][ny] == color) {
-                    len++;
-                    nx += dx[d];
-                    ny += dy[d];
-                }
-
-                int w = weight[len > 5 ? 5 : len];
-                if (color == 1) myScore += w;
-                else oppScore += w;
-            }
-        }
-    }
-
-    return myScore - oppScore;  // 正值 = 我方占优
-}
-
-int minimax(int depth, bool isMaxLayer)
+// negamax 写法：每层都返回"对当前 side 而言的最大值"，递归时取负
+//   value = -negamax(depth-1, -beta, -alpha, -side)
+// 这等价于 minimax 但 max/min 分支统一，代码更短不易出 bug
+int negamax(int depth, int alpha, int beta, int side)
 {
-    // 基线情况：到达搜索深度上限，或者游戏已经结束
-    if(depth==0)
-    {
-        return evaluateBoard() ;
+    if (depth == 0) {
+        // 叶节点：调吴轲凡的局面评估，按 side 视角返回
+        return evaluateBoardForSide(side);
     }
-              // 叶子直接返回评估分
-    
-     int candX[SIZE * SIZE], candY[SIZE * SIZE];
+
+    int candX[SIZE * SIZE], candY[SIZE * SIZE];
     int n = genCandidates(candX, candY);
-    
-    if(isMaxLayer) // 我方层：找最大
-    {
-         int bestScore = -INF;
-        for(int i=0;i<n;i++)
-        {
-            int x=candX[i];
-            int y=candY[i];
-            board[x][y]=1;
-            int score =minimax(depth-1,false);
-            board[x][y]=0;
-            bestScore=max(bestScore,score);
+
+    if (n == 0) {
+        // 候选为空（极少见，棋盘满）
+        return evaluateBoardForSide(side);
+    }
+
+    int bestScore = -INF;
+    for (int i = 0; i < n; i++) {
+        int x = candX[i], y = candY[i];
+        board[x][y] = side;
+
+        // 终局快速返回：当前落子即五连，立即 cutoff（不浪费时间深搜）
+        if (detectThreatLevel(x, y, side) == 7) {
+            board[x][y] = 0;
+            // 离根越近的胜利越好（鼓励 AI 快赢慢输）
+            return WIN_SCORE - (10 - depth);
         }
-        return bestScore;
-    }                 
-       
-    else                             // 对方层：找最小
-        {
-            int worstScore = INF;
-            for(int i=0;i<n;i++)
-            {
-                int x=candX[i];
-                int y=candY[i];
-                board[x][y]=-1;
-                int score = minimax(depth-1,true);
-                board[x][y]=0;
-                worstScore=min(worstScore,score);
-            }
-            return worstScore;
-        }
+
+        int score = -negamax(depth - 1, -beta, -alpha, -side);
+        board[x][y] = 0;
+
+        if (score > bestScore) bestScore = score;
+        if (bestScore > alpha) alpha = bestScore;
+        if (alpha >= beta) break;   // α-β 剪枝：这支怎么走都比已知方案差
+    }
+    return bestScore;
 }
 
 void decide(int& new_x, int& new_y)
@@ -395,32 +351,36 @@ void decide(int& new_x, int& new_y)
     int candX[SIZE * SIZE], candY[SIZE * SIZE];
     int n = genCandidates(candX, candY);
 
+    if (n == 0) { new_x = 7; new_y = 7; return; }
+
     int best_x = candX[0], best_y = candY[0];
     int bestScore = -INF;
+    int alpha = -INF, beta = INF;
+    const int maxDepth = 4;   // α-β + 王承琪剪枝后能搜得动 depth=4
 
-    int maxDepth = 2;
+    for (int i = 0; i < n; i++) {
+        int x = candX[i], y = candY[i];
+        board[x][y] = 1;
 
-    for(int i=0;i<n;i++)
-    {
-        int x=candX[i];
-        int y=candY[i];
-        
-        board[x][y]=1;
-        
-        int score = minimax(maxDepth-1,false);
-
-        board[x][y]=0;
-        
-        if(bestScore<score)
-        {
-            best_x=x;
-            best_y=y;
-            bestScore=score;
+        // 终局立赢：直接选这一手
+        if (detectThreatLevel(x, y, 1) == 7) {
+            board[x][y] = 0;
+            new_x = x; new_y = y;
+            return;
         }
 
+        // 顶层是"我方"视角，递归对方层取负
+        int score = -negamax(maxDepth - 1, -beta, -alpha, -1);
+        board[x][y] = 0;
+
+        if (score > bestScore) {
+            bestScore = score;
+            best_x = x;
+            best_y = y;
+            if (bestScore > alpha) alpha = bestScore;
+        }
     }
-    
-    
+
     new_x = best_x;
     new_y = best_y;
 }
