@@ -219,4 +219,31 @@ detectThreatLevel 设计上就是"假设 color 在 (x,y) 落子会形成什么�
 
 - search 时间分配优化（不浪费在已必胜局面上）
 - 时间预算 0.60s 不变，但能搜得更"深入"非必胜局面
-- 实测结果：测试运行中（vs forever1 / vs v0515 / vs v0 baseline）
+- 实测结果（vs forever1 完成）: 10:10:0 平均，零错误零超时
+- vs v0515 + vs v0 baseline 测试运行中
+
+### forever5.cpp
+
+forever4 + **PVS (Principal Variation Search / NegaScout)**。
+
+思路: 候选已按 scorePosition 降序排好, 假设第 1 个候选 (PV move) 就是最佳。后续候选用零窗口 (-alpha-1, -alpha) 探测——只要确认"不比 PV 好"就够, 比完整窗口快得多。如果探测意外发现"可能比 PV 好" (score > alpha && < beta), 才重搜完整窗口确认。
+
+```cpp
+if (i == 0) {
+    // PV move: 完整窗口
+    score = -negamax(depth - 1, -beta, -alpha, -side);
+} else {
+    // 零窗口探测
+    score = -negamax(depth - 1, -alpha - 1, -alpha, -side);
+    if (score > alpha && score < beta) {
+        // 重搜
+        score = -negamax(depth - 1, -beta, -alpha, -side);
+    }
+}
+```
+
+预期: 节省 30-50% 时间, 配合 ID 多搜 1 层。但评估饱和场景下"搜得更深"未必带来胜率提升, 至少不退步。
+
+参考: Reinefeld (1989) Spielbaum-Suchverfahren / NegaScout
+
+实测结果（待测）
