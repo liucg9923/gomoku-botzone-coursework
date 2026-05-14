@@ -554,3 +554,83 @@ forever2/3 时 TT 失败的诊断是: evaluator 饱和场景下 TT 命中"过早
 
 **保留在 forever 系列**作为中性参考实现, **不替代 forever9**。
 若以后评估器升级 (吴轲凡的活三/活四识别更精细), 重新启用 TT 应有边际收益。
+
+### forever13.cpp 〇 (中性, 验证 horizon effect 假设)
+
+forever9 + **Quiescence Search (静止搜索)**。
+
+#### 思路
+
+评估饱和的根因之一是"horizon effect"——搜索在 depth=0 戛然而止, 错过下一步关键威胁。
+Quiescence 在 depth==0 时不直接返回 evaluator, 而是:
+1. standPat = 静态评估; >= beta 立即 cutoff
+2. 否则继续展开 "威胁性"走法 (detectThreatLevel >= 5 = 眠四/活四)
+3. 让搜索停在 "quiet" 位置, 避免在 "半截威胁"被截断
+
+#### 实现要点
+
+```cpp
+const int QSEARCH_MAX_DEPTH = 4;       // q 搜最大展开层数
+const int QSEARCH_MAX_CANDS = 8;       // 每层只看头 8 个
+const int QSEARCH_THREAT_THRESH = 5;   // 眠四 / 活四 / 五连 才展开
+
+int qsearch(int alpha, int beta, int side, int qdepth) {
+    if (timeUp()) return evaluateBoardForSide(side);
+    int standPat = evaluateBoardForSide(side);
+    if (standPat >= beta) return beta;
+    ...
+    // 只展开 detectThreatLevel >= 5 的候选
+}
+
+// negamax 中替换 depth==0 行为
+if (depth == 0) return qsearch(alpha, beta, side, 0);
+```
+
+#### 实测结果（每组 20 局）
+
+| 对战 | forever13 胜负平 | 评价 |
+|---|---|---|
+| vs forever9 | 10 : 10 : 0 | 同级, qsearch 在此场景下不见增益 |
+| vs v0515 | **20 : 0 : 0** | 维持完美胜率, 不回退 |
+
+#### 解读
+
+跟 forever12 (TT) 一样的中性结果。Quiescence 设计上是真正能突破 horizon effect 的工具,
+但实测没拉开差距。可能原因:
+- evaluator 已经把"威胁性走法"的分数算到位 (PAT_LIVE_FOUR=90000, PAT_FIVE=100000)
+- horizon effect 在浅搜 (depth=4-6) + 强 evaluator 下不显著
+- qsearch 多展开 8×4=32 节点, 同样 0.60s 内 ID 可能少搜 1 层 (此消彼长)
+
+**保留为中性参考**, 不替代 forever9。
+
+---
+
+## forever 系列最终格局
+
+经过 13 个版本迭代, 真正的进展在 forever7→8→9:
+
+```
+forever1 (基线, ID + α-β + TIME 0.60s)
+   ↓ + 顶层 PV-first move ordering
+forever7  (20:0 vs forever1, 10:10 vs v0515)
+   ↓ + Killer Move (Schaeffer 1989)
+forever8  (20:0 vs forever1, 19:1 vs v0515)
+   ↓ + History Heuristic (Schaeffer 1989)
+forever9  (20:0 vs forever1, 20:0 vs v0515) ⭐ 当前最强
+```
+
+forever10/11/12/13 各种搜索层优化都打不破 "vs forever9 = 10:10" 上限:
+
+| 版本 | 增量 | vs forever9 | vs v0515 | 性质 |
+|---|---|---|---|---|
+| forever10 | + Aspiration Windows | 10:10 | 10:10 ↓ | ❌ 失败 |
+| forever11 | + TIME_BUDGET 0.78s | 10:10 | 19:1 ↓ (超时) | ❌ 失败 |
+| forever12 | + TT 复活 | 10:10 | 20:0 | 〇 中性 |
+| forever13 | + Quiescence Search | 10:10 | 20:0 | 〇 中性 |
+
+**核心结论**:
+- forever9 (PV + Killer + History) 是**当前 evaluator 下的搜索层 ceiling**
+- 各种"高级搜索技术" (Aspiration / TT / Quiescence) 在评估饱和场景下都无法撬动同代差距
+- 真正能突破 ceiling 的, 是 **evaluator 升级** (吴轲凡的区块: 更精细的活三/活四识别、更准确的双威胁组合分数)
+
+**主版本推荐**: forever9 提拔为 v0518。
