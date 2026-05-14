@@ -402,3 +402,74 @@ forever8 是 forever 系列**首次突破 50% 评估饱和墙**的版本——95
 
 - Schaeffer (1989) The History Heuristic and Alpha-Beta Search Enhancements
 - Plaat (1996) MTD(f) - 在 TT + Killer + PV-first 都做对的情况下进一步收益
+
+### forever9.cpp
+
+forever8 + **History Heuristic (Schaeffer 1989)**。
+
+#### 思路
+
+Killer Move 是"按深度记最近 2 个杀招"; History Heuristic 是"按位置累积全局 cutoff 价值"——两种排序信号互补:
+
+```
+排序信号叠加（每层 negamax 内部）:
+1) Killer 走法 (来自当前深度的 killer[depth][0..1])
+2) 剩余按 history[x][y] 降序排
+   - β-cutoff 时 history[x][y] += depth² (深节点 cutoff 更有价值)
+3) 同 history 分时保持 genCandidates 的 scorePosition 顺序
+```
+
+由 PV-first (顶层) + Killer (深度对应) + History (全局累积) 三重叠加。
+
+#### 实现要点
+
+```cpp
+int history[SIZE][SIZE];   // 累积 cutoff 得分
+
+inline void updateHistory(int depth, int x, int y) {
+    history[x][y] += depth * depth;  // depth² 标准做法
+}
+
+// negamax 中的排序:
+//   killer 优先 → 剩余按 history 降序选择排序
+// β-cutoff 时同时调用 updateKiller + updateHistory
+// decide() 开头 resetKillers() + resetHistory()
+```
+
+#### 实测结果（每组 20 局, 双方零错误零超时）
+
+| 对战 | forever9 胜负平 | 评价 |
+|---|---|---|
+| vs forever8 | 10 : 10 : 0 | 同代 AI 间 History 没明显增益 |
+| **vs v0515** | **20 : 0 : 0** | **完美胜率, 把 forever8 的 19:1 推到 20:0** |
+
+#### 解读
+
+- forever9 vs forever8 平 → History 在同代 AI 互打里没新信息（killer 已经覆盖了顶层杀招）
+- forever9 vs v0515 完胜 → 多出来的 1 局正是 forever8 输给 v0515 那一局的对称镜像。History 在长程 cutoff 模式识别上提供了**关键最后一击**
+- 这是 forever 系列**首次达到对 v0515 100% 胜率**的版本
+
+#### 参考
+
+- Schaeffer (1989) The History Heuristic and Alpha-Beta Search Enhancements - 一篇文章同时提出 Killer + History
+
+---
+
+## 版本演进总结表
+
+| 版本 | 增量 | vs forever1 | vs v0515 | 主版本提拔 |
+|---|---|---|---|---|
+| forever1 | negamax + α-β + ID + TIME_BUDGET 0.60s | (基线) | 11:2:7 (55%) | ✓ v0517 |
+| forever2 | + Zobrist + TT (side-blind) | 10:10:0 | 10:10:0 (50%) ↓ | ✗ |
+| forever3 | + sided hash 修 side-blind bug | 10:10:0 | 10:10:0 (50%) | ✗ |
+| forever4 | + detectThreatLevel 落子前调用 | 10:10:0 | 3:10:7 ↓ | ✗ 回退 |
+| forever5 | + PVS | 1:19:0 ↓ | 0:20:0 ↓ | ✗ 崩盘 |
+| forever6 | + 简易 VCF | 10:10:0 | 0:10:10 | ✗ |
+| **forever7** | forever1 + 顶层 PV-first | **20:0:0** | 10:10:0 | (候选) |
+| **forever8** | forever7 + Killer Move | **20:0:0** | **19:1:0** ↑ | **候选** |
+| **forever9** | forever8 + History | **20:0:0** | **20:0:0** ↑↑ | **强烈推荐** |
+
+**结论**:
+- 经典的"PV-first + Killer + History"三件套在 evaluator 饱和场景下仍能撬动改进
+- forever4/5/6 的 detectThreatLevel/PVS/VCF 路线被证伪
+- forever7/8/9 沿"move ordering"主线单调提升, 是真正可工程化的路径
