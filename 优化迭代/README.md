@@ -634,3 +634,68 @@ forever10/11/12/13 各种搜索层优化都打不破 "vs forever9 = 10:10" 上�
 - 真正能突破 ceiling 的, 是 **evaluator 升级** (吴轲凡的区块: 更精细的活三/活四识别、更准确的双威胁组合分数)
 
 **主版本推荐**: forever9 提拔为 v0518。
+
+### forever14.cpp ❌ (LMR 失败实验)
+
+forever9 + **Late Move Reduction (Marsland & Popowich 1985)**。
+
+#### 思路
+
+move ordering 之后, 靠后的候选"不太可能"成为最佳。对它们用减少 1 层深度的浅搜,
+节省时间。如果浅搜结果意外 > alpha, 用完整深度重搜确认。
+
+```cpp
+const int LMR_THRESHOLD = 4;    // 前 4 个候选不减
+const int LMR_MIN_DEPTH = 3;    // 浅搜不减
+if (i >= 4 && depth >= 3) {
+    score = -negamax(depth - 2, -beta, -alpha, -side);
+    if (score > alpha) score = -negamax(depth - 1, -beta, -alpha, -side);
+} else {
+    score = -negamax(depth - 1, -beta, -alpha, -side);
+}
+```
+
+#### 实测结果（每组 20 局）
+
+| 对战 | forever14 胜负平 | 评价 |
+|---|---|---|
+| vs forever9 | 10 : 10 : 0 | 头对头同级 |
+| vs v0515 | **16 : 4 : 0** | **从 20:0 退到 80% (4 局真败)** |
+
+#### 失败诊断
+
+LMR 在 evaluator 饱和下重搜机制不灵:
+- 浅搜得到 score (深度 d-2 的评估)
+- 真正"威胁性"候选可能被浅搜低估 (深度 d-2 的 eval 看不到 d-1 处发现的威胁)
+- score 没超过 alpha, 重搜不触发, AI 错过该候选
+- 同代 (vs forever9) 看不出差异, 但 vs 较弱对手 (v0515) 暴露 4 局真败
+
+LMR 在评估精细的场景 (chess) 很有用, 这里不适合。
+
+**该路径放弃**。
+
+---
+
+## 最终结论 (15 个版本 + 实验后)
+
+经 14 个 forever 版本实验, **搜索层优化已全面到顶**:
+
+| 类别 | 版本 | 结果 |
+|---|---|---|
+| ✅ **真正进步** | forever7/8/9 | move ordering 三件套 |
+| ❌ 失败 | forever4/5/6 | detectThreatLevel/PVS/VCF |
+| ❌ 失败 | forever10/11 | Aspiration / TIME bump |
+| ❌ 失败 | forever14 | LMR |
+| 〇 中性 | forever12/13 | TT 复活 / Quiescence |
+
+**forever9 是当前 evaluator 下的搜索层 ceiling**。所有"高级搜索技术"都无法撬动"vs forever9 = 10:10"上限。
+
+**真正能突破的, 是评估器升级 (吴轲凡区块)**:
+- 更精细的活三/活四识别
+- 更准确的双威胁组合分数 (双活三、四三组合杀)
+- 跳活三 / 跳冲四 的覆盖完善
+- 评分饱和点拉高 (现在 PAT_LIVE_FOUR=90000, PAT_FIVE=100000 太接近)
+
+或考虑跨区改进 (王承琪 candidate radius / 孙晨 opening book)。
+
+**强烈推荐**: forever9 提拔为 v0518, 搜索层告一段落, 后续重心转向评估器升级。
