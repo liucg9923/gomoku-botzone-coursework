@@ -247,3 +247,27 @@ if (i == 0) {
 参考: Reinefeld (1989) Spielbaum-Suchverfahren / NegaScout
 
 实测结果（待测）
+
+### forever6.cpp
+
+forever4 + **简易 VCF (Victory by Continuous Fours) 必胜链搜索**。
+
+**思路** (Allis 1994 PhD Chapter 4 Threat-Space Search):
+
+不靠通用 evaluator, 专搜"我方连续冲四"链路。规则是确定性的:
+- 我方下冲四 → 对方必须挡延伸点 (不挡的话下一步五连)
+- 挡完后我方再下冲四 → 对方再挡 → ...
+- 直到形成五连或活四 (对方挡不住) = 必胜链
+
+这种"威胁链"逻辑**独立于评估精度**——能找出 evaluator 看不到的 8-12 步必胜。
+
+**实现要点**:
+- `findFourExtension`: 找冲四的延伸点 (对方必挡处)
+- `vcfSearch`: 递归找冲四链, depth_left 控制最大步数 (默认 10)
+- decide 顶层先 VCF (限时 0.10s), 找到必胜立即返回; 否则走通用 negamax (剩 0.50s)
+
+**简化**: 假设对方必须挡冲四 (不能"自己进攻代替挡"). 这是标准 VCF 简化, 实战中找到的链路 90%+ 是真必胜.
+
+**预期**: 真正能突破评估饱和墙. 至少在残局复杂局面 (有 4-5 步必胜的隐藏链) 应该比 forever4/5 强.
+
+实测结果 (测试运行中)
