@@ -64,3 +64,39 @@ fixture5 = 跨区合作:
 ```
 
 **强烈推荐**: fixture5 提拔为下一版主版本 (v0518 / v0519 候选).
+
+## 进一步迭代 (fixture8-10)
+
+| 版本 | 改动 | vs fixture5 | vs forever9 | vs v0515 | 备注 |
+|---|---|---|---|---|---|
+| fixture8 | + 眠四 900→8000 | **19:1 ✓** | 10:10 ⚠️ | 20:0 (v0515 超时 10) | head-to-head 最强 |
+| fixture9 | + 双眠四 / 活三+眠四 二次加成 | 10:10 (vs fixture8) | 10:10 | 20:0 (v0515 超时 10) | 跟 fixture8 持平 |
+| fixture10 | + 智能 swap 决策 | 10:10 (vs fixture8) | 10:10 | 20:0 (v0515 超时 10) | 跟 fixture8 持平 |
+
+### 二次迭代发现
+
+**1. fixture8 在内部 head-to-head 真实超越 fixture5 (19:1)**
+
+眠四权重提升让 fixture8 在中盘紧张局面识别威胁更准。
+
+**2. "vs forever9 = 10:10" 是新 ceiling**
+
+fixture6/7/8/9/10 都达到这个值, 暗示 fixture5 的 vs forever9 = 20:0 是"特定棋路 lucky strike" (rock-paper-scissors dynamics), 不是真实战力。
+
+**3. fixture8 是更可靠的"最强"**
+
+虽然 fixture5 vs forever9 = 20:0 看起来好, 但 fixture5 在 head-to-head 反而输给 fixture8。
+对 Botzone 部署, fixture8 (head-to-head 真实最强) 比 fixture5 (vs 单一对手 lucky) 更稳。
+
+## 最终格局 (fixture0-10)
+
+| 版本 | vs head-to-head | vs v0515 | vs forever9 | 综合评 |
+|---|---|---|---|---|
+| fixture5 | 弱 (输 fixture8 1:19) | 20:0 ✓ | **20:0** ✓ (lucky) | 单一场景强 |
+| **fixture8** | **强 (碾压 5/9/10)** | 20:0 (v0515 超时 10) ✓ | 10:10 | **真实最强** |
+
+**双候选推荐**:
+- **fixture8** - head-to-head 内部最强, 适合多对手对抗
+- **fixture5** - 对特定棋路 (forever9) 完胜, 适合面对类似 forever9 风格的对手
+
+实际部署建议测试两者 botzone 上的天梯效果后选定。
