@@ -1,0 +1,66 @@
+# fixture/ 跨区优化迭代
+
+跟 forever 系列不同，本目录允许修改全部四个区块（evaluator/candidates/search/main_strategy），用于探索"跨区合作"撬动搜索层 ceiling 的可能性。
+
+## 起源
+
+forever 系列 14 版本验证: 仅改 search 区块 (PV+Killer+History) 触顶 forever9。
+- forever9 vs v0515 = 20:0 (100%)
+- 同代头对头 vs forever10/11/12/13/14 = 全部 10:10 (搜索层 ceiling)
+
+`forever9 search` 已经是 evaluator 饱和场景下的搜索极限。要继续提升，必须修改其他区。
+
+## 命名约定
+
+`fixture<N>.cpp` 在 forever14 (= forever9 + LMR) 基础上跨区改动。每个改动用注释 `// fixture<N> <region> 改动: ...` 标注，方便回溯。
+
+## 实测战果汇总
+
+| 版本 | 改动区 | 改动内容 | vs forever9 | vs v0515 | 性质 |
+|---|---|---|---|---|---|
+| fixture0 | — | = forever14 baseline (LMR + 旧评估器/候选) | 10:10 | 20:0 | baseline |
+| fixture1 | evaluator | 活三 900→5000, 眠三 150→400, 组合分提升 | 10:10 | 20:0 (v0515 超时 10) | 〇 中性 |
+| fixture2 | candidates | 半径 2→3, 上限 28 | 10:10 | 20:0 (v0515 超时 10) | 〇 中性 |
+| fixture3 | main_strategy | 开局库 (7,7) + 智能 swap | **0:20** ❌ | 6:12 ❌ | ❌ **崩盘** |
+| **fixture4** | evaluator+candidates | fixture1 + fixture2 合同 | **20:0** ✓ | 20:0 | ✓ 突破 ceiling |
+| **fixture5** | evaluator+candidates+search | fixture4 - LMR (回到 forever9 search) | **20:0** ✓ | 20:0 | ⭐ **当前最强** |
+| fixture6 | + candidates | fixture5 + 严格威胁过滤 (只挡, 不反击) | 10:10 ⚠️ | 20:0 | ⚠️ vs forever9 退步 |
+| fixture7 | + candidates | fixture5 + 宽松威胁过滤 (挡+反击) | 10:10 ⚠️ | 20:0 | ⚠️ 同 fixture6 |
+
+## 关键发现
+
+### 1. 跨区合作真能撬动搜索层 ceiling
+
+仅改 search 区: forever9 vs v0515 = 20:0, vs forever9 头对头 = 10:10 (ceiling)
+跨 evaluator + candidates: fixture5 vs forever9 = 20:0!
+
+### 2. LMR 在新评估器下有害
+
+fixture4 (LMR + 新评估器/候选) vs fixture5 (无 LMR + 同) = 1:19 大败
+LMR 的"浅搜后重搜"在新评估器下重搜机制失灵。
+
+### 3. 开局库需要研究 swap 协议
+
+fixture3 假设我方是黑棋, 但 forever9 利用 swap 协议 10/20 局换手, 开局库假设全废 → 0:20 灾难。
+
+### 4. 威胁过滤"非传递性"现象
+
+fixture6/7 完胜 fixture5 (20:0), fixture5 完胜 forever9 (20:0), 但 fixture6/7 vs forever9 = 10:10。
+威胁过滤改变了搜索深度分布, 对 v0515 / fixture5 友好, 对 forever9 不友好。
+
+## 当前最强: fixture5
+
+```
+fixture5 = 跨区合作:
+├── evaluator: 活三权重 900→5000, 组合分提升 (fixture1)
+├── candidates: 半径 2→3, 上限 28 (fixture2)
+├── search: forever9 (PV+Killer+History) 不带 LMR
+└── main_strategy: 不动 (沿用 forever14 的 fastCheck)
+
+实测:
+- vs forever9 = 20:0 (突破搜索层 ceiling)
+- vs v0515   = 20:0 (完美胜率)
+- vs fixture4 = 19:1 (移除 LMR 是关键)
+```
+
+**强烈推荐**: fixture5 提拔为下一版主版本 (v0518 / v0519 候选).
