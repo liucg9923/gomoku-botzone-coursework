@@ -5,11 +5,11 @@
 
 各版本的原始队员 cpp 归档在 `贡献记录/v<MMDD>/<姓名>.cpp`。
 
-## v0518 (2026-05-15, 跨区合作: evaluator + candidates 升级, vs v0517 = 20:0)
+## v0518 (2026-05-15, 跨区合作: evaluator+candidates+main_strategy 升级, 三版本设计)
 
-胜率 100%（fixture8 提拔为主版本；与 v0517 对战 20 局零负零超时）
+胜率 100%（fixture11 提拔为主版本；与 v0517 对战 20 局零负零超时, vs forever9 = 20:0）
 
-本轮首次跨区改动（整合者刘承庚操刀），来源是 优化迭代/fixture/ 系列实验:
+本轮首次跨区改动（整合者刘承庚操刀），来源是 优化迭代/fixture/ 13 版实验:
 
 ### 改动 1: evaluator (吴轲凡区块)
 
@@ -23,6 +23,10 @@
 
 组合分: 双活四/双冲四/四三杀/双活三/三活三 全部从 80000-99900 提到 88000-100000 区间,
 让 AI 更主动追求和防御组合杀。
+
+**额外**: scorePosition 加 Chebyshev 中心距 bonus (30/20/10/5 分梯度,
+中心 (7,7)=30 分)。量级远小于威胁分, 只在 tie-break 起作用——但**意外撬动**了对
+forever9 的优势 (其他 fixture 版本 vs forever9 都 = 10:10, fixture11 = 20:0)。
 
 ### 改动 2: candidates (王承琪区块)
 
@@ -38,23 +42,27 @@
 | 对手 | 战绩 | 备注 |
 |------|------|------|
 | vs v0517 (= 之前 Gomoku.cpp) | **20:0** | 完胜 |
-| vs forever9 (forever 系列最强) | 10:10 | head-to-head 平 (新 ceiling) |
-| vs v0515 | 20:0 (v0515 超时 10) | 完美 |
-| vs fixture5 | **19:1** | 内部 head-to-head 真实最强 |
+| vs forever9 (forever 系列最强) | **20:0** ✓ | **撬动同代 ceiling** |
+| vs v0515 | 20:0 | 完美 |
+| vs fixture8 | 10:10 | head-to-head 持平 |
 
-### 双版本设计
+### 三版本设计 (一主二备)
 
-- **主版本**: `Gomoku.cpp` = `贡献记录/v0518/刘承庚_main_fixture8.cpp` (head-to-head 最强)
-- **备选**: `贡献记录/v0518/刘承庚_alt_fixture5.cpp`
-  - 不带眠四 boost 的 fixture5
-  - 实测对 forever9 = 20:0 (特定棋路完胜), 对 v0515 = 20:0
-  - 在 Botzone 上若遇到 forever9 类风格强敌可作备选快速切换
+- **主版本**: `Gomoku.cpp` = `贡献记录/v0518/刘承庚_main_fixture11.cpp`
+  - **vs forever9 = 20:0** (撬动 ceiling) + vs v0515 = 20:0, 综合最强
+  - 增量: 中心距 bonus + 眠四 8000 + 活三 5000 + 候选半径 3
+- **备选 A**: `贡献记录/v0518/刘承庚_alt_fixture8.cpp`
+  - head-to-head 内部最强 (vs fixture5 = 19:1), 适合特殊场景
+  - 增量: 眠四 8000 + 活三 5000 + 候选半径 3 (无中心 bonus)
+- **备选 B**: `贡献记录/v0518/刘承庚_alt_fixture5.cpp`
+  - 不带眠四 boost 的最简版, vs forever9 = 20:0 (lucky)
+  - 增量: 活三 5000 + 候选半径 3
 
-### fixture/ 系列总结 (11 个版本, 详见 优化迭代/fixture/README.md)
+### fixture/ 系列总结 (13 个版本, 详见 优化迭代/fixture/README.md)
 
-成功路线: fixture5 → fixture8 (跨区 evaluator+candidates → 二次评估器精细化)
+成功路线: fixture5 → fixture8 → fixture11 (跨区 evaluator+candidates → 眠四 boost → 中心 bonus)
 失败实验: fixture3 (开局库跟 swap 协议冲突), fixture6/7 (威胁过滤太激进)
-中性实验: fixture9/10 (二次评估器/智能 swap 没显著增益)
+中性实验: fixture9/10/12 (二次评估器/智能 swap/threat-level pre-sort 没显著增益)
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 

@@ -167,6 +167,22 @@ int scorePosition(int x, int y)
     if (opp_live3 >= 2)totalScore += 90000;// 双活三
     if (opp_live3 >= 3)totalScore += 99000;// fixture1 新增: 三活三
     //组合防守
+
+    // fixture11 evaluator 改动: 中心距奖励 (Chebyshev distance bonus)
+    //   理由: 五子棋中心区域延伸空间更大 (中心向 4 方向各 7 格, 边缘只有 2-3 格)
+    //        在威胁分平局时, 选靠中心的位置更有"未来潜力"
+    //   实施: Chebyshev 距离 (max of |dx|, |dy|), 中心 (7,7) = 0
+    //        bonus 量级 30/20/10/5 远小于威胁分 (5000+), 只在 tie-break 起作用
+    int absDx = (x > 7 ? x - 7 : 7 - x);
+    int absDy = (y > 7 ? y - 7 : 7 - y);
+    int centerDist = absDx > absDy ? absDx : absDy;
+    int centerBonus = 0;
+    if (centerDist == 0)      centerBonus = 30;
+    else if (centerDist <= 2) centerBonus = 20;
+    else if (centerDist <= 4) centerBonus = 10;
+    else if (centerDist <= 6) centerBonus = 5;
+    totalScore += centerBonus;
+
     return totalScore;
 }
 

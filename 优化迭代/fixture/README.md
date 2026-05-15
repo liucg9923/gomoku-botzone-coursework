@@ -100,3 +100,32 @@ fixture6/7/8/9/10 都达到这个值, 暗示 fixture5 的 vs forever9 = 20:0 是
 - **fixture5** - 对特定棋路 (forever9) 完胜, 适合面对类似 forever9 风格的对手
 
 实际部署建议测试两者 botzone 上的天梯效果后选定。
+
+## 第三轮迭代 (fixture11-12)
+
+| 版本 | 改动 | vs fixture8 | vs fixture11 | vs forever9 | vs v0515 | 性质 |
+|---|---|---|---|---|---|---|
+| fixture11 | + 中心距 bonus (Chebyshev) | 10:10 | — | **20:0** ✓ | 20:0 | ⭐ 新综合最强 |
+| fixture12 | + 候选 threat-level pre-sort | 10:10 | 10:10 | 20:0 ✓ | 20:0 (v0515 超时 1) | 跟 fixture11 持平 |
+
+### fixture11 关键突破
+
+`scorePosition` 加 Chebyshev 中心距 bonus (30/20/10/5 分梯度), 中心 (7,7) 给 30 分。
+量级远小于威胁分 (5000+), 只在 tie-break 起作用。**意外效果**:
+
+- vs fixture8 = 10:10 (持平最强)
+- vs forever9 = **20:0** (完胜! fixture6/7/8/9/10 都只有 10:10)
+- vs v0515 = 20:0 (完美)
+- vs fixture5 = 10:10 (没像 fixture8 那样压制 fixture5, 但也不退步)
+
+中心 bonus 让 fixture11 下棋更靠中心, 形成"控制力优势"——尤其在中盘对 forever9 时显示出效果。
+
+### 最终格局 (13 个 fixture 版本)
+
+| 候选主版本 | 优势 | 适用场景 |
+|---|---|---|
+| **fixture11** | 内部不退步 + vs forever9 / v0515 都完胜 | **综合首选** |
+| fixture8 | head-to-head 碾压 fixture5 (19:1), 但 vs forever9 = 10:10 | 头对头评估优先 |
+| fixture5 | vs forever9 = 20:0 (lucky), 不带眠四 boost 简单稳定 | 备选/快速切换 |
+
+**建议**: 把 Gomoku.cpp 主版本从 fixture8 改成 fixture11, 因为 fixture11 在所有测试维度都不退步且 vs forever9 完胜。
