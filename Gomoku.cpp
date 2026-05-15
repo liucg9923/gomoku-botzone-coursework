@@ -125,8 +125,14 @@ int scorePosition(int x, int y)
     int dy[4] = { 1, 0, 1, -1 };
 
     int totalScore = 0;
-    int myScore[8] = { 1, 10, 50, 150, 900, 900,90000,100000 };
-    int oppScore[8] = { 1, 5, 25, 80, 800, 900,90000,100000 };
+    // fixture1 evaluator 改动: 活三 (4) 从 900 提升到 5000
+    // fixture1 evaluator 改动: 眠三 (3) 从 150 提升到 400
+    // fixture8 evaluator 改动: 眠四 (5) 从 900 提升到 8000
+    //   理由: 眠四 = 一边被堵的 4 子, 不挡就五连, 实质威胁等同活四。
+    //        当前 900 跟眠三 (3)=150 / 活三 (4)=5000 都不协调。
+    //        提到 8000 跟活四 (6)=90000 形成"威胁阶梯": 眠三 < 活三 < 眠四 << 活四 < 五连
+    int myScore[8]  = { 1, 10, 50, 400, 5000, 8000, 90000, 100000 };
+    int oppScore[8] = { 1,  5, 25, 200, 4500, 7500, 90000, 100000 };
     //0=单子 1=眠二 2=活二 3=眠三 4=活三 5=眠四 6=活四 7=五连
     if (board[x][y] != 0) return 0;
     //非空再判分
@@ -148,15 +154,18 @@ int scorePosition(int x, int y)
         if (patOpp == 6) opp_live4++;
     }
 
-    if (my_live4 >= 2)totalScore += 99900;//双活四/VCF
-    if (my_mian4 >= 2)totalScore += 90000;// 双冲四
-    if (my_live3 >= 1 && my_mian4 >= 1)totalScore += 80000;// 四三胜
-    if (my_live3 >= 2)totalScore += 80000;// 双活三/VCT
+    // fixture1 evaluator 改动: 组合分数提升, 让 AI 更主动追求 / 防御组合杀
+    if (my_live4 >= 2)totalScore += 100000;//双活四 (原 99900)
+    if (my_mian4 >= 2)totalScore += 95000;// 双冲四 (原 90000)
+    if (my_live3 >= 1 && my_mian4 >= 1)totalScore += 95000;// 四三杀 (原 80000)
+    if (my_live3 >= 2)totalScore += 90000;// 双活三 (原 80000)
+    if (my_live3 >= 3)totalScore += 99000;// fixture1 新增: 三活三 (压倒性优势)
     //组合进攻
-    if (opp_live4 >= 2)totalScore += 99900;//双活四/VCF
-    if (opp_mian4 >= 2)totalScore += 90000;// 双冲四
-    if (opp_live3 >= 1 && opp_mian4 >= 1)totalScore += 80000;// 四三胜
-    if (opp_live3 >= 2)totalScore += 80000;// 双活三/VCT
+    if (opp_live4 >= 2)totalScore += 100000;//双活四
+    if (opp_mian4 >= 2)totalScore += 95000;// 双冲四
+    if (opp_live3 >= 1 && opp_mian4 >= 1)totalScore += 95000;// 四三杀
+    if (opp_live3 >= 2)totalScore += 90000;// 双活三
+    if (opp_live3 >= 3)totalScore += 99000;// fixture1 新增: 三活三
     //组合防守
     return totalScore;
 }
@@ -169,8 +178,10 @@ int evaluateBoardForSide(int side)
     int oppScore = 0;
     int dx[4] = { 0, 1, 1, 1 };
     int dy[4] = { 1, 0, 1, -1 };
-    int my[8] = { 1, 10, 50, 150, 900, 900,90000,100000 };
-    int opp[8] = { 1, 5, 25, 80, 800, 900,90000,100000 };
+    // fixture1 evaluator 改动: 整盘评估也用同一套提升后的权重
+    // fixture8 evaluator 改动: 眠四同样提升 (跟 scorePosition 保持一致)
+    int my[8]  = { 1, 10, 50, 400, 5000, 8000, 90000, 100000 };
+    int opp[8] = { 1,  5, 25, 200, 4500, 7500, 90000, 100000 };
     for (int x = 0; x < 15; x++)
     {
         for (int y = 0; y < 15; y++)
@@ -224,9 +235,12 @@ struct Value {
     int score;
 };
 
-// 搜索已有棋子周围2格的空位，并按分数排序
-//5.14在 genCandidates 内部，把 SCORE 调用改成 scorePosition
+// fixture4 = fixture1 (evaluator 增强) + fixture2 (candidates 半径 2->3 + 上限 28)
+//   合并理由: fixture1 (evaluator) 和 fixture2 (candidates) 单独都让 v0515 超时 10/10,
+//            合并后两者协同应该把"对手算不过来"效果叠加。
 int genCandidates(int outX[], int outY[]) {
+    const int RADIUS = 3;          // fixture2: 2 -> 3
+    const int MAX_CANDIDATES = 28; // fixture2: 候选数上限
     int cnt = 0;
     bool added[SIZE][SIZE] = {};
     Value candidates[SIZE * SIZE];
@@ -234,8 +248,8 @@ int genCandidates(int outX[], int outY[]) {
     for (int i = 0; i < SIZE; i++) {
         for (int j = 0; j < SIZE; j++) {
             if (board[i][j] != 0) {
-                for (int dx = -2; dx <= 2; dx++) {
-                    for (int dy = -2; dy <= 2; dy++) {
+                for (int dx = -RADIUS; dx <= RADIUS; dx++) {
+                    for (int dy = -RADIUS; dy <= RADIUS; dy++) {
                         if (dx == 0 && dy == 0)
                             continue;
                         int x = i + dx;
@@ -268,6 +282,9 @@ int genCandidates(int outX[], int outY[]) {
         }
     }
 
+    // fixture2 改动: 候选数上限 28
+    if (cnt > MAX_CANDIDATES) cnt = MAX_CANDIDATES;
+
     // 输出结果
     for (int i = 0; i < cnt; i++) {
         outX[i] = candidates[i].x;
@@ -299,15 +316,77 @@ int genCandidates(int outX[], int outY[]) {
 #define INF 0x3f3f3f3f
 #define WIN_SCORE 1000000
 
-// v0516: 在 v0515 (negamax + α-β) 基础上仅加入【迭代加深 + 时间预算】
-// 单项隔离测试：先不加 Killer / TT / Zobrist（上一轮 v0516 失败教训）
-// 思路：从 depth=2 开始搜，搜完每层就更新 best；接近 0.70s 立即 break，
-//      保留"上一层完整结果"作为兜底。时间总是用满，搜得越深越好。
-// 参考: Korf (1985) Iterative Deepening; Knuth-Moore (1975) α-β
+// forever14 = forever9 (PV-first + Killer + History) + Late Move Reduction (LMR)
+//
+// 思路 (Marsland & Popowich 1985):
+// move ordering 之后, "靠后的"候选不太可能成为最佳——既然 PV/Killer/History 都没把它们
+// 推到前面, 大概率不重要。对这些靠后的候选用减少 1 层深度搜索, 节省时间。
+// 如果浅搜意外发现"它实际上很好" (score > alpha), 才用完整深度重搜确认。
+//
+// 实施:
+// - 前 4 个候选 (PV + killers + 高 history 走法) 走完整深度
+// - 第 5 个候选起, depth >= 3 时减深度 1 层
+// - 浅搜结果 > alpha 时, 用完整深度重搜
+// - 安全检查: 永远不减到 depth=0 以下
+//
+// 安全性:
+// - 重搜机制保证 LMR 不会"漏掉"应该取的最佳走法
+// - 最坏情况退化为 forever9 速度
+// - move ordering 越好, LMR 效果越好——我们已有 PV+Killer+History, 排序质量高
+//
+// 预期:
+// - 同样 0.60s 下深搜 1-2 层 (因为后续候选省时)
+// - 在评估饱和场景下, 更深搜索仍然不一定带来胜率提升 (见 forever10/11/13)
+// - 但 LMR 至少不应该回退 (有重搜保护)
+//
+// 参考:
+// - Marsland & Popowich (1985)
+// - Stockfish/Fruit chess engine 实现
+
+// forever9 基础参考: Schaeffer (1989) The History Heuristic and Alpha-Beta Search Enhancements
 const double TIME_BUDGET = 0.60;   // 留 0.30s 给 IO/编译启动/Botzone 调度抖动
 clock_t g_searchStart;
 inline bool timeUp() {
     return (double)(clock() - g_searchStart) / CLOCKS_PER_SEC > TIME_BUDGET;
+}
+
+// forever8: Killer Move 表
+// killer[d][0], killer[d][1] 是深度 d 最近两个引发 β-cutoff 的走法
+const int KILLER_MAX_DEPTH = 16;
+int killer_x[KILLER_MAX_DEPTH + 1][2];
+int killer_y[KILLER_MAX_DEPTH + 1][2];
+
+// forever9: History Heuristic 表
+// history[x][y] 累积该位置历史上引发的 β-cutoff 价值
+int history[SIZE][SIZE];
+
+inline void resetKillers() {
+    for (int d = 0; d <= KILLER_MAX_DEPTH; d++) {
+        killer_x[d][0] = killer_y[d][0] = -1;
+        killer_x[d][1] = killer_y[d][1] = -1;
+    }
+}
+
+inline void resetHistory() {
+    for (int x = 0; x < SIZE; x++)
+        for (int y = 0; y < SIZE; y++)
+            history[x][y] = 0;
+}
+
+inline void updateKiller(int depth, int x, int y) {
+    if (depth < 0 || depth > KILLER_MAX_DEPTH) return;
+    // 已经是第一个 killer 则不动
+    if (killer_x[depth][0] == x && killer_y[depth][0] == y) return;
+    // 把旧 killer[0] 挤到 killer[1], 新 killer 占 killer[0]
+    killer_x[depth][1] = killer_x[depth][0];
+    killer_y[depth][1] = killer_y[depth][0];
+    killer_x[depth][0] = x;
+    killer_y[depth][0] = y;
+}
+
+inline void updateHistory(int depth, int x, int y) {
+    // depth² 加权: 越深的 cutoff 越有价值 (因为更难拿到, 信息含量更高)
+    history[x][y] += depth * depth;
 }
 
 int negamax(int depth, int alpha, int beta, int side)
@@ -320,11 +399,67 @@ int negamax(int depth, int alpha, int beta, int side)
     int n = genCandidates(candX, candY);
     if (n == 0) return evaluateBoardForSide(side);
 
-    int bestScore = -INF;
+    // forever8: 把 killer 走法 (若在候选内) 重排到 order 首部
+    int orderX[SIZE * SIZE], orderY[SIZE * SIZE];
+    int m = 0;
+    int safeDepth = (depth >= 0 && depth <= KILLER_MAX_DEPTH) ? depth : 0;
+    for (int k = 0; k < 2; k++) {
+        int kx = killer_x[safeDepth][k], ky = killer_y[safeDepth][k];
+        if (kx < 0) continue;
+        // 验证 killer 仍在当前候选列表中
+        for (int i = 0; i < n; i++) {
+            if (candX[i] == kx && candY[i] == ky) {
+                // 检查没在 order 里 (避免 killer[0]==killer[1] 时重复)
+                bool dup = false;
+                for (int j = 0; j < m; j++) {
+                    if (orderX[j] == kx && orderY[j] == ky) { dup = true; break; }
+                }
+                if (!dup) { orderX[m] = kx; orderY[m] = ky; m++; }
+                break;
+            }
+        }
+    }
+    // 把剩余候选追加。forever9: 这部分按 history 降序排
+    // 先收集非 killer 的 candidates 到临时数组, 再按 history 排序
+    int restX[SIZE * SIZE], restY[SIZE * SIZE], restCnt = 0;
     for (int i = 0; i < n; i++) {
+        bool isKiller = false;
+        for (int j = 0; j < m; j++) {
+            if (orderX[j] == candX[i] && orderY[j] == candY[i]) { isKiller = true; break; }
+        }
+        if (!isKiller) { restX[restCnt] = candX[i]; restY[restCnt] = candY[i]; restCnt++; }
+    }
+    // forever9: 按 history 降序选择排序 (selection sort: N=20~40 时比快排快)
+    // 注意: 同分时保持 genCandidates 的原顺序 (即 scorePosition 顺序), 满足"双重排序"
+    for (int i = 0; i < restCnt - 1; i++) {
+        int best = i;
+        for (int j = i + 1; j < restCnt; j++) {
+            if (history[restX[j]][restY[j]] > history[restX[best]][restY[best]]) {
+                best = j;
+            }
+        }
+        if (best != i) {
+            int tx = restX[i], ty = restY[i];
+            restX[i] = restX[best]; restY[i] = restY[best];
+            restX[best] = tx; restY[best] = ty;
+        }
+    }
+    // 把排好序的非 killer 走法追加到 order
+    for (int i = 0; i < restCnt; i++) {
+        orderX[m] = restX[i]; orderY[m] = restY[i]; m++;
+    }
+
+    // fixture5 search 改动: 移除 forever14 的 LMR
+    //   理由: fixture4 (LMR + 新评估器/候选) vs fixture0 (LMR + 旧) = 8:12 头对头略输,
+    //        而 fixture4 vs forever9 (无 LMR + 旧) = 20:0 完胜。
+    //        这暗示 LMR 跟新评估器协同时, 重搜机制在新评估器下"漏判"更明显。
+    //        移除 LMR 退回 forever9 search 逻辑, 让新评估器 + 新候选独立发挥。
+
+    int bestScore = -INF;
+    for (int i = 0; i < m; i++) {
         if (timeUp()) break;   // 内层也检查，更敏感
 
-        int x = candX[i], y = candY[i];
+        int x = orderX[i], y = orderY[i];
         board[x][y] = side;
 
         // 终局快速返回：当前落子即五连
@@ -333,12 +468,19 @@ int negamax(int depth, int alpha, int beta, int side)
             return WIN_SCORE - (16 - depth);
         }
 
+        // fixture5: 没 LMR, 全候选都用完整深度
         int score = -negamax(depth - 1, -beta, -alpha, -side);
         board[x][y] = 0;
 
         if (score > bestScore) bestScore = score;
         if (bestScore > alpha) alpha = bestScore;
-        if (alpha >= beta) break;
+        if (alpha >= beta) {
+            // forever8: 引发 β-cutoff 的走法是好的 killer 候选
+            updateKiller(depth, x, y);
+            // forever9: 同样累积到 history table
+            updateHistory(depth, x, y);
+            break;
+        }
     }
     return bestScore;
 }
@@ -346,6 +488,8 @@ int negamax(int depth, int alpha, int beta, int side)
 void decide(int& new_x, int& new_y)
 {
     g_searchStart = clock();
+    resetKillers();   // forever8: 每次决策前清空 killer 表, 防止跨回合残留
+    resetHistory();   // forever9: 同样清空 history table
 
     int candX[SIZE * SIZE], candY[SIZE * SIZE];
     int n = genCandidates(candX, candY);
@@ -354,21 +498,40 @@ void decide(int& new_x, int& new_y)
     // 兜底：第一个候选作为默认值，避免万一时间用尽都没确定 best
     int best_x = candX[0], best_y = candY[0];
 
+    // forever7: PV-first 排序用的临时数组 (复用 candX/candY 的 n 个元素)
+    // 第一次 ID 迭代时 pv_x=-1, 表示没有 PV, 按 genCandidates 原顺序搜。
+    int pv_x = -1, pv_y = -1;
+    int orderX[SIZE * SIZE], orderY[SIZE * SIZE];
+
     // 迭代加深：从 depth=2 起搜，每完整搜完一层就更新 best
     // 上限 14 层（实战不可能搜这么深，做兜底）
     const int MAX_DEPTH = 14;
     for (int depth = 2; depth <= MAX_DEPTH; depth++) {
         if (timeUp()) break;
 
+        // forever7: 用 PV-first 顺序填 order 数组
+        // - 若 pv 有效, 放 order[0], 其余按 genCandidates 原顺序往后排
+        // - 若没有 pv (第一轮 ID), 等价于原顺序
+        int m = 0;
+        if (pv_x >= 0) {
+            orderX[m] = pv_x; orderY[m] = pv_y; m++;
+        }
+        for (int i = 0; i < n; i++) {
+            if (candX[i] == pv_x && candY[i] == pv_y) continue;
+            orderX[m] = candX[i];
+            orderY[m] = candY[i];
+            m++;
+        }
+
         int currentBest = -INF;
         int currentBestX = best_x, currentBestY = best_y;
         int alpha = -INF, beta = INF;
         bool completedThisDepth = true;
 
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < m; i++) {
             if (timeUp()) { completedThisDepth = false; break; }
 
-            int x = candX[i], y = candY[i];
+            int x = orderX[i], y = orderY[i];
             board[x][y] = 1;
 
             int score;
@@ -393,6 +556,9 @@ void decide(int& new_x, int& new_y)
         if (completedThisDepth && !timeUp()) {
             best_x = currentBestX;
             best_y = currentBestY;
+            // forever7: 把这一层的 best 作为下一层的 PV head
+            pv_x = currentBestX;
+            pv_y = currentBestY;
         }
 
         // 找到必胜变化，无需继续深搜

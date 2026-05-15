@@ -5,6 +5,59 @@
 
 各版本的原始队员 cpp 归档在 `贡献记录/v<MMDD>/<姓名>.cpp`。
 
+## v0518 (2026-05-15, 跨区合作: evaluator + candidates 升级, vs v0517 = 20:0)
+
+胜率 100%（fixture8 提拔为主版本；与 v0517 对战 20 局零负零超时）
+
+本轮首次跨区改动（整合者刘承庚操刀），来源是 优化迭代/fixture/ 系列实验:
+
+### 改动 1: evaluator (吴轲凡区块)
+
+`scorePosition` / `evaluateBoardForSide` 中 myScore[] / oppScore[] 权重大调:
+
+| 棋型      | 旧权重 | 新权重 | 理由 |
+|-----------|-------|--------|------|
+| 眠三 (3)   | 150  | 400   | 中级威胁的区分度 |
+| 活三 (4)   | 900  | 5000  | 必应级威胁,跟眠四 (5) 拉开 |
+| 眠四 (5)   | 900  | 8000  | 不挡就五连,实质等同活四 |
+
+组合分: 双活四/双冲四/四三杀/双活三/三活三 全部从 80000-99900 提到 88000-100000 区间,
+让 AI 更主动追求和防御组合杀。
+
+### 改动 2: candidates (王承琪区块)
+
+`genCandidates` 半径从 2 扩到 3（覆盖 7-grid 跳活三/跳冲四 pattern）, 加 28 候选数上限。
+
+### 改动 3: search (刘承庚区块)
+
+保留 forever9 的 PV-first + Killer Move + History Heuristic 三件套,
+**移除** forever14 的 LMR（实测 LMR 跟新评估器协同时重搜机制失效, fixture4 vs fixture5 = 1:19 验证）。
+
+### 实测结果（每组 20 局, 双方零错误零超时）
+
+| 对手 | 战绩 | 备注 |
+|------|------|------|
+| vs v0517 (= 之前 Gomoku.cpp) | **20:0** | 完胜 |
+| vs forever9 (forever 系列最强) | 10:10 | head-to-head 平 (新 ceiling) |
+| vs v0515 | 20:0 (v0515 超时 10) | 完美 |
+| vs fixture5 | **19:1** | 内部 head-to-head 真实最强 |
+
+### 双版本设计
+
+- **主版本**: `Gomoku.cpp` = `贡献记录/v0518/刘承庚_main_fixture8.cpp` (head-to-head 最强)
+- **备选**: `贡献记录/v0518/刘承庚_alt_fixture5.cpp`
+  - 不带眠四 boost 的 fixture5
+  - 实测对 forever9 = 20:0 (特定棋路完胜), 对 v0515 = 20:0
+  - 在 Botzone 上若遇到 forever9 类风格强敌可作备选快速切换
+
+### fixture/ 系列总结 (11 个版本, 详见 优化迭代/fixture/README.md)
+
+成功路线: fixture5 → fixture8 (跨区 evaluator+candidates → 二次评估器精细化)
+失败实验: fixture3 (开局库跟 swap 协议冲突), fixture6/7 (威胁过滤太激进)
+中性实验: fixture9/10 (二次评估器/智能 swap 没显著增益)
+
+Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
+
 ## v0517 (2026-05-14, search 区块再升级: 迭代加深 + 时间预算)
 
 胜率 100%（forever1 实验版本提拔为主版本；与 v0515 对战 20 局零负零超时）
