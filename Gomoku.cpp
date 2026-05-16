@@ -1,4 +1,4 @@
-#include <iostream>
+﻿#include <iostream>
 #include <string>
 #include <ctime>
 #include <cstdlib>
@@ -6,7 +6,7 @@
 using namespace std;
 
 const int SIZE = 15;
-int board[SIZE][SIZE] = {0}; // 本方1，对方-1，空白0
+int board[SIZE][SIZE] = { 0 }; // 本方1，对方-1，空白0
 
 
 // ============================================================
@@ -46,7 +46,7 @@ bool get7(int x, int y, int dx, int dy, int color, int p[7])
 {
     int px[7] = { x - 3 * dx, x - 2 * dx, x - dx, x, x + dx, x + 2 * dx, x + 3 * dx };
     int py[7] = { y - 3 * dy, y - 2 * dy, y - dy, y, y + dy, y + 2 * dy, y + 3 * dy };
-    for (int i = 0; i < 7; i++) 
+    for (int i = 0; i < 7; i++)
     {
         if (px[i] < 0 || px[i] >= 15) return false;
         if (py[i] < 0 || py[i] >= 15) return false;
@@ -119,6 +119,17 @@ int detectThreatLevel(int x, int y, int color)
     return maxLevel;
 }
 
+//新增:位置函数
+double positionFunction(int x, int y)
+{
+    int cx = 7, cy = 7;
+    int dx = abs(x - cx);
+    int dy = abs(y - cy);
+    int dist = dx > dy ? dx : dy;
+    double coefficienttable[] = { 1.00,0.96,0.92,0.88,0.84,0.8,0.7,0.6 };
+    return coefficienttable[dist];
+}
+
 int scorePosition(int x, int y)
 {
     int dx[4] = { 0, 1, 1, 1 };
@@ -131,8 +142,8 @@ int scorePosition(int x, int y)
     //   理由: 眠四 = 一边被堵的 4 子, 不挡就五连, 实质威胁等同活四。
     //        当前 900 跟眠三 (3)=150 / 活三 (4)=5000 都不协调。
     //        提到 8000 跟活四 (6)=90000 形成"威胁阶梯": 眠三 < 活三 < 眠四 << 活四 < 五连
-    int myScore[8]  = { 1, 10, 50, 400, 5000, 8000, 90000, 100000 };
-    int oppScore[8] = { 1,  5, 25, 200, 4500, 7500, 90000, 100000 };
+    int myScore[8] = { 1, 10, 500, 400, 5000, 8000, 90000, 100000 };
+    int oppScore[8] = { 1,  5, 400, 300, 4500, 7500, 90000, 100000 };
     //0=单子 1=眠二 2=活二 3=眠三 4=活三 5=眠四 6=活四 7=五连
     if (board[x][y] != 0) return 0;
     //非空再判分
@@ -167,23 +178,8 @@ int scorePosition(int x, int y)
     if (opp_live3 >= 2)totalScore += 90000;// 双活三
     if (opp_live3 >= 3)totalScore += 99000;// fixture1 新增: 三活三
     //组合防守
-
-    // fixture11 evaluator 改动: 中心距奖励 (Chebyshev distance bonus)
-    //   理由: 五子棋中心区域延伸空间更大 (中心向 4 方向各 7 格, 边缘只有 2-3 格)
-    //        在威胁分平局时, 选靠中心的位置更有"未来潜力"
-    //   实施: Chebyshev 距离 (max of |dx|, |dy|), 中心 (7,7) = 0
-    //        bonus 量级 30/20/10/5 远小于威胁分 (5000+), 只在 tie-break 起作用
-    int absDx = (x > 7 ? x - 7 : 7 - x);
-    int absDy = (y > 7 ? y - 7 : 7 - y);
-    int centerDist = absDx > absDy ? absDx : absDy;
-    int centerBonus = 0;
-    if (centerDist == 0)      centerBonus = 30;
-    else if (centerDist <= 2) centerBonus = 20;
-    else if (centerDist <= 4) centerBonus = 10;
-    else if (centerDist <= 6) centerBonus = 5;
-    totalScore += centerBonus;
-
-    return totalScore;
+    double coefficient = positionFunction(x, y);
+    return (int)(totalScore*coefficient);
 }
 
 //新增:整盘棋优劣评估,返回当前局面分数(正数则优,负数则劣)
@@ -196,8 +192,8 @@ int evaluateBoardForSide(int side)
     int dy[4] = { 1, 0, 1, -1 };
     // fixture1 evaluator 改动: 整盘评估也用同一套提升后的权重
     // fixture8 evaluator 改动: 眠四同样提升 (跟 scorePosition 保持一致)
-    int my[8]  = { 1, 10, 50, 400, 5000, 8000, 90000, 100000 };
-    int opp[8] = { 1,  5, 25, 200, 4500, 7500, 90000, 100000 };
+    int my[8] = { 1, 10, 500, 400, 5000, 8000, 90000, 100000 };
+    int opp[8] = { 1,  5, 400, 300, 4500, 7500, 90000, 100000 };
     for (int x = 0; x < 15; x++)
     {
         for (int y = 0; y < 15; y++)
@@ -285,7 +281,7 @@ int genCandidates(int outX[], int outY[]) {
         }
     }
 
-   //5.14  选择排序：N=20~50 时比 qsort 更快
+    //5.14  选择排序：N=20~50 时比 qsort 更快
     for (int i = 0; i < cnt - 1; i++) {
         int best = i;
         for (int j = i + 1; j < cnt; j++)
@@ -624,8 +620,8 @@ bool isAdvantagePoint(int x, int y) {
 // detectThreatLevel 由 evaluator 区块（吴轲凡）提供，这里不再重复定义
 
 // 判断决胜点，威胁点
-bool fastCheck(int &outX, int &outY) {
-     // 最高优先级：自己五连 > 对手五连 > 自己活四 > 对手活四
+bool fastCheck(int& outX, int& outY) {
+    // 最高优先级：自己五连 > 对手五连 > 自己活四 > 对手活四
     int bestLevel = 0;
     int bestX = -1, bestY = -1;
     // 只遍历一次棋盘
@@ -672,38 +668,53 @@ bool fastCheck(int &outX, int &outY) {
     }
     return false;
 }
-int main()
-{
+int main() {
     startTime = clock();
-
     int x, y, n;
     cin >> n;
-    for (int i = 0; i < n-1; i++) {
-        cin >> x >> y; if (x!=-1) board[x][y] = -1;
-        cin >> x >> y; if (x!=-1) board[x][y] = 1;
+
+    bool is_black = true;
+    bool opponent_swapped = false;
+
+    for (int i = 0; i < n - 1; i++) {
+        cin >> x >> y;
+        if (x == -1 && y == -1) {
+            is_black = !is_black;
+            opponent_swapped = true;
+        } else if (x != -1) {
+            board[x][y] = is_black ? -1 : 1;
+        }
+
+        cin >> x >> y;
+        if (x != -1) {
+            board[x][y] = is_black ? 1 : -1;
+        }
     }
+
     cin >> x >> y;
-    if (x != -1) board[x][y] = -1;
+    if (x == -1 && y == -1) {
+        is_black = !is_black;
+        opponent_swapped = true;
+    } else if (x != -1) {
+        board[x][y] = is_black ? -1 : 1;
+    }
 
-    int new_x, new_y;
+    int new_x = 3, new_y = 7; // 
 
-    // 1. 先手第一步
-    if (x == -1 && n == 1) {
+    // 1. 先手第一步（必须下 3,7）
+    if (n == 1 && x == -1 ) {
         new_x = 3; new_y = 7;
     }
-
     // 2. 一手交换
-    else if (x != -1 && n == 1) {
-        if (isAdvantagePoint(x,y)) {
+    else if (n == 1 && x != -1 && !opponent_swapped) {
+        if (isAdvantagePoint(x, y)) {
             new_x = -1; new_y = -1;
         } else {
             decide(new_x, new_y);
         }
     }
-
-    // 3. 中盘 → 先做【前置急救检查】！！！
+    // 3. 中盘
     else {
-        //添加先后判断
         if (!fastCheck(new_x, new_y)) {
             decide(new_x, new_y);
         }
@@ -712,8 +723,6 @@ int main()
     printf("%d %d\n", new_x, new_y);
     return 0;
 }
-
 // ============================================================
 // end region: main_strategy
 // ============================================================
-

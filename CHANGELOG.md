@@ -5,6 +5,67 @@
 
 各版本的原始队员 cpp 归档在 `贡献记录/v<MMDD>/<姓名>.cpp`。
 
+## v0519 (2026-05-16, 修复 swap bug + 位置乘法系数 + 活二权重重调, vs v0518 = 20:0)
+
+胜率 100%（最终版.0516.cpp 提拔为主版本；与 v0518 对战 20 局零负零超时）
+
+### 改动 1: main_strategy (孙晨区块) — 修复 swap 真 bug 🔴
+
+之前 v0518 的 main 函数硬假设"我方永远是 1, 对方永远是 -1", 但 Botzone 的 Swap1
+协议下, 对方触发换手后双方颜色互换, 之前的代码不感知这个变化, 导致 swap 后:
+- 棋盘填值 board[x][y] 跟实际棋子颜色不一致
+- evaluator 算出来的分数是错的
+- AI 在 swap 后的局面下走法都不可靠
+
+修法: 用 `is_black` 跟踪当前我方是否是黑方, `opponent_swapped` 记录对方是否已换手,
+读输入时用 `is_black ? -1 : 1` 动态决定棋盘填值。
+还加了 swap 限制: `n==1 && x!=-1 && !opponent_swapped` 三条件才允许我方 swap。
+
+### 改动 2: evaluator (吴轲凡区块) — 位置乘法系数 + 活二权重重调
+
+**新增 positionFunction**: Chebyshev 中心距查表, 系数 1.00/0.96/0.92/0.88/0.84/0.8/0.7/0.6,
+最后 `return (int)(totalScore * coefficient)`。
+
+跟 v0518 的 Chebyshev 加法 bonus (30/20/10/5) 相比:
+- 加法在小分值无感、大分值微调; 乘法对所有量级等比缩放, 更优雅
+- 中心 (7,7) 系数 1.0 不变, 角落 0.6 (减 40%)
+
+权重调整 (myScore / oppScore):
+| 棋型 | v0518 | v0519 | 变化 |
+|------|-------|-------|------|
+| 活二 | 50/25 | 500/400 | 10x/16x ↑ |
+| 眠三对方 | 200 | 300 | 1.5x ↑ |
+
+(其他权重不变: 活三 5000, 眠四 8000, 活四 90000, 五连 100000)
+
+### 改动 3: search (刘承庚区块) — 完全没动
+
+沿用 v0518 / fixture11 的 forever9 PV-first + Killer + History 三件套。
+
+### 改动 4: candidates (王承琪区块) — 完全没动
+
+沿用 v0518 / fixture2 的半径 3 + 上限 28。
+
+### 实测结果 (每组 20 局, 双方零错误零超时)
+
+| 对手 | 战绩 | 对比 v0518 |
+|------|------|------------|
+| vs v0518 (= 之前 Gomoku.cpp) | **20:0** | head-to-head 真实更强 |
+| vs forever9 (forever 系列最强) | 10:10 | 持平 (fixture11 是 20:0 但 lucky) |
+| vs v0515 | 10 胜 0 负 10 平 | 比 v0518 少赢 10 场, 但 0 负 |
+
+### 四版本备档设计 (贡献记录/v0519/)
+
+考虑到 Botzone 对手风格不同, 同时备 4 个候选:
+- 刘承庚_main_最终版0516.cpp = 当前主版本 (head-to-head 最强 + swap 修复)
+- 刘承庚_alt_fixture11.cpp = 之前 v0518 主, 对 forever9 风格强敌完胜
+- 刘承庚_alt_fixture8.cpp = 不带中心 bonus, head-to-head 强 vs fixture5
+- 刘承庚_alt_fixture5.cpp = 不带眠四 boost, 简单稳定
+
+实际比赛中若遇问题可快速切版本。
+
+Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
+
 ## v0518 (2026-05-15, 跨区合作: evaluator+candidates+main_strategy 升级, 三版本设计)
 
 胜率 100%（fixture11 提拔为主版本；与 v0517 对战 20 局零负零超时, vs forever9 = 20:0）
